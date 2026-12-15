@@ -25,7 +25,7 @@ Options:
   -v, --version Show the version
 
 Exit codes: 0 no errors, 1 errors found, 2 usage problem.
-Format: https://github.com/beez365-labs/api-contract-generator/blob/main/docs/format-spec.md
+Format: https://github.com/beez365-labs/combspec/blob/main/docs/format-spec.md
 `;
 
 /** Exit codes. */
