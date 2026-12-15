@@ -1,0 +1,17 @@
+{
+  "name": "combspec",
+  "version": "0.0.0",
+  "description": "Generate a validated OpenAPI document from Markdown endpoint files.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "combspec": "./dist/index.js"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@combspec/core": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}
