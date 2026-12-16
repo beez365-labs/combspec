@@ -4,7 +4,7 @@
 
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document. Business analysts, product owners and developers review and sign off the Markdown; gateways, client code generators, docs and mock servers get the OpenAPI.
 
-> **Status: Stage 0 (preparing).** The file format and a sample API are written down; the commands are being built. Not ready for use yet.
+> **Status: Stage 1 (being built).** `validate` and `generate` work on the Contoso sample API; `check`, `init` and `add` and the remaining checks are next. Not ready for use yet.
 
 ## Why Markdown
 
@@ -19,11 +19,11 @@ A reviewer can read a table of fields, a list of validation errors and a sample 
 | `combspec validate [folder]` | Checks structure and references; reports file, line and what to fix |
 | `combspec generate [folder]` | Writes `openapi.yaml` and `openapi.json` (OpenAPI 3.0.3 by default, 3.1 with `--openapi 3.1`) |
 | `combspec check [folder]` | Fails if the committed OpenAPI is out of date (for CI) |
-| `combspec template [file]` | Prints the endpoint template, or writes it to a new file (works today) |
+| `combspec template [file]` | Prints the endpoint template, or writes it to a new file |
 
 The folder can be the API's root or any folder inside it, such as one tag's folder.
 
-Today `validate` checks the folder layout, the settings file and each endpoint file's sections, and `template` gives you the endpoint template. The rest is being built.
+Today `validate` checks the layout, settings, sections, tables, types, references and sample JSON; `generate` writes the OpenAPI; and `template` gives you the endpoint template. `check`, `init`, `add` and the cross-file and sample checks are being built.
 
 ## The format
 

@@ -13,7 +13,8 @@ It is the reference for the format (`docs/format-spec.md`) and the test set for 
 | `2-shared/schemas.md` | `Room`, `Booking`, `PageInfo` |
 | `3-endpoints/rooms/` | `listRooms`, `getRoom`, `listRoomAvailability` |
 | `3-endpoints/bookings/` | `createBooking`, `getBooking`, `listMyBookings`, `changeBookingTime`, `cancelBooking`, `checkInBooking` |
+| `openapi.yaml`, `openapi.json` | The OpenAPI 3.0.3 document `combspec generate` writes from these files. A test fails if they are out of date |
 
-What the set exercises: GET, POST and PATCH; path, query (including enum arrays) and header parameters; paging; a POST with no body (`checkInBooking`); an endpoint-local schema (`AvailabilitySlot`); validation errors with and without a field; nullable and read-only fields.
+What the set exercises: GET, POST and PATCH; actions named as nouns (`POST /bookings/{bookingId}/cancellation`); path, query (including enum arrays) and header parameters; paging; a POST with no body (`checkInBooking`); an endpoint-local schema (`AvailabilitySlot`); validation errors with and without a field; nullable and read-only fields.
 
 Contoso is a fictional company. Any resemblance to a real API is unintended.

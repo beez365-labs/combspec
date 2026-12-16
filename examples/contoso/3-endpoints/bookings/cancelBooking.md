@@ -7,7 +7,7 @@
 | **Tag** | `bookings` |
 | **OperationId** | `cancelBooking` |
 | **Verb** | `POST` |
-| **URL** | `/bookings/{bookingId}/cancel` |
+| **URL** | `/bookings/{bookingId}/cancellation` |
 | **Summary** | `Cancel a booking` |
 | **Description** | `Cancels a confirmed booking so the space can be booked by someone else. The booking is kept, with status CANCELLED and the reason, for workplace reporting.` |
 

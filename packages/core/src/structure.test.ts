@@ -3,6 +3,9 @@ import { checkEndpointStructure } from "./structure.js";
 import { validateProject } from "./project.js";
 import { parseSettings } from "./settings.js";
 
+/** The smallest conventions file that reads cleanly. */
+const CONVENTIONS = "# Conventions\n\n## API\n\n|  |  |\n| --- | --- |\n| **Title** | `Things API` |\n| **Version** | `1.0.0` |\n| **Base Path** | `/v1` |\n";
+
 /** A minimal endpoint file with every template heading, each with content. */
 function endpoint(name = "getThing", replace: (text: string) => string = (t) => t): string {
   const text = `# ${name}
@@ -12,6 +15,11 @@ function endpoint(name = "getThing", replace: (text: string) => string = (t) => 
 | | |
 | --- | --- |
 | **Tag** | \`things\` |
+| **OperationId** | \`${name}\` |
+| **Verb** | \`GET\` |
+| **URL** | \`/things\` |
+| **Summary** | \`Get a thing\` |
+| **Description** | \`Gets a thing.\` |
 
 ## Access Restrictions
 
@@ -148,7 +156,7 @@ describe("checkEndpointStructure", () => {
 });
 
 const shared = [
-  { path: "2-shared/conventions.md", text: "# Conventions" },
+  { path: "2-shared/conventions.md", text: CONVENTIONS },
   { path: "2-shared/errors.md", text: "# Errors" },
 ];
 
@@ -185,7 +193,7 @@ describe("validateProject", () => {
   it("checks only the endpoints in scope, but still the shared files", () => {
     const { endpointFiles, diagnostics } = validateProject(
       [
-        { path: "2-shared/conventions.md", text: "# Conventions" },
+        { path: "2-shared/conventions.md", text: CONVENTIONS },
         { path: "3-endpoints/things/getThing.md", text: endpoint() },
         { path: "3-endpoints/other/getOther.md", text: "# getOther" },
       ],
@@ -198,7 +206,7 @@ describe("validateProject", () => {
   it("reads the plain layout from combspec.json", () => {
     const { diagnostics, endpointFiles } = validateProject([
       { path: "combspec.json", text: '{ "layout": "plain" }' },
-      { path: "shared/conventions.md", text: "# Conventions" },
+      { path: "shared/conventions.md", text: CONVENTIONS },
       { path: "shared/errors.md", text: "# Errors" },
       { path: "endpoints/things/getThing.md", text: endpoint() },
     ]);
