@@ -363,3 +363,28 @@ describe("what real-world specs write", () => {
     expect(doc.components.schemas.Thing.properties.thingId.enum).toEqual(["T-1", "T-2"]);
   });
 });
+
+describe("Extends", () => {
+  const BASE = "# Schemas\n\n#### Entity\n\n| Field | Type | Required | Constraints | Description | Example |\n| --- | --- | --- | --- | --- | --- |\n| createdAt | string | Y | format:date-time | Created | 2027-01-01T00:00:00Z |\n";
+  const run = (edit: (t: string) => string) => generateProject([...api(createThing(edit)), { path: "2-shared/schemas.md", text: BASE }]);
+
+  it("builds a schema on another with allOf, own fields after the base", () => {
+    const r = run((t) => t.replace("#### Thing\n\n", "#### Thing\n\n**Extends:** `Entity`\n\n"));
+    expect(r.diagnostics).toEqual([]);
+    const thing = (r.document as Doc).components.schemas.Thing;
+    expect(thing.allOf[0]).toEqual({ $ref: "#/components/schemas/Entity" });
+    expect(thing.allOf[1].required).toEqual(["thingId", "active"]);
+  });
+
+  it("allows None. for a schema that adds nothing to its base", () => {
+    const r = run((t) => t.replace(/#### Thing\n\n[\s\S]*?\n\n### Shared References/, "#### Thing\n\n**Extends:** `Entity`\n\nNone.\n\n### Shared References"));
+    expect(r.diagnostics).toEqual([]);
+    expect((r.document as Doc).components.schemas.Thing).toEqual({ allOf: [{ $ref: "#/components/schemas/Entity" }] });
+  });
+
+  it("reports a base that is missing or is an enum", () => {
+    const messages = (base: string) => run((t) => t.replace("#### Thing\n\n", `#### Thing\n\n**Extends:** \`${base}\`\n\n`)).diagnostics.map((d) => `${d.code} ${d.message}`);
+    expect(messages("Gadget")).toEqual(['CS300 Schema Thing extends "Gadget", which is not defined as a schema here or in the shared files.']);
+    expect(messages("Colour")).toEqual(['CS300 Schema Thing extends "Colour", which is an enum; a schema can only extend another schema.']);
+  });
+});

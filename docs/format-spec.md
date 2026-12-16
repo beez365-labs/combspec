@@ -228,6 +228,18 @@ The schema must be the Request Wrapper (CS350). `GET` and `DELETE` must have `No
 
 A schema heading with `None.` under it, instead of a table, is an object with no fields, for example a response with an empty body.
 
+**Extends.** A schema can build on another schema with a line under its heading, before the table: `**Extends:** \`BaseSchema\`` (several bases are separated by commas). The base's fields come first, then the schema's own; in OpenAPI it becomes `allOf` with a `$ref` to each base and, when the schema has fields of its own, an object with them. A schema that adds nothing to its base writes `None.` instead of the table. The base must be a schema that this file can see: endpoint-local, or shared (CS300).
+
+```
+#### searchOrdersResponse
+
+**Extends:** `PagedResponse`
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| data | OrderSummary[] | Y |  | The orders on this page | |
+```
+
 **Endpoint-Local Schemas**: zero or more `####` headings, each with the same table, or `None.` Local schema names must not clash with shared names (CS370) or with local names in other endpoints (CS371); they all land in one `components/schemas`.
 
 comment: an alternative is to prefix local names with the operationId automatically. Explicit unique names read better in the Markdown, so this draft makes clashes an error instead.
