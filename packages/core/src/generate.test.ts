@@ -1,0 +1,302 @@
+import { describe, expect, it } from "vitest";
+import { generateProject, validateProject, type SourceFile } from "./project.js";
+import { parseConstraints } from "./types.js";
+
+const CONVENTIONS = `# Conventions
+
+## API
+
+|  |  |
+| --- | --- |
+| **Title** | \`Things API\` |
+| **Version** | \`1.2.0\` |
+| **Base Path** | \`/v1\` |
+| **Servers** | \`https://api.contoso.example\` |
+
+## Tags
+
+| Name | Description |
+| --- | --- |
+| things | Things |
+
+## Security
+
+| Name | Type | Scheme | In | Header | Description |
+| --- | --- | --- | --- | --- | --- |
+| bearerAuth | http | bearer | - | - | Access token |
+| subscriptionKey | apiKey | - | header | Ocp-Apim-Subscription-Key | Gateway key |
+
+## Standard Headers
+
+| Name | Type | Required | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| Idempotency-Key | string | N | 1..64 | Same on every retry |
+
+## Standard Error Responses
+
+| Status | Schema | Description |
+| --- | --- | --- |
+| 404 | ErrorResponse | Not found |
+| 422 | ErrorResponse | Breaks a business rule |
+
+## Paging
+
+| Name | Type | Required | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| page | integer | N | min:1, default:1 | Page number |
+`;
+
+const ERRORS = `# Errors
+
+## Schemas
+
+#### ErrorResponse
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| status | integer | Y | 400..599 | Status | 422 |
+| errors | ErrorDetail[] | N |  | Problems | |
+
+#### ErrorDetail
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| code | string | Y | pattern:/^[A-Z]{1,3}[A-Z0-9_]*$/ | Code | NAME_TAKEN |
+`;
+
+const ENUMS = `# Enums
+
+#### Colour
+
+| Value | Description |
+| --- | --- |
+| RED | Red |
+| BLUE | Blue |
+`;
+
+/** A complete POST endpoint; `edit` changes its text for one test. */
+function createThing(edit: (t: string) => string = (t) => t): string {
+  return edit(`# createThing
+
+## General
+
+|  |  |
+| --- | --- |
+| **Tag** | \`things\` |
+| **OperationId** | \`createThing\` |
+| **Verb** | \`POST\` |
+| **URL** | \`/things/{groupId}\` |
+| **Summary** | \`Create a thing\` |
+| **Description** | \`Creates a thing in a group.\` |
+
+## Access Restrictions
+
+Members of the group.
+
+## Request
+
+### Path Parameters
+
+| Name | Type | Required | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| groupId | string | Y | format:uuid | The group |
+
+### Query Parameters
+
+| Name | Type | Required | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| page | integer | N | min:1, default:1 | Page number |
+| tag | string[] | N | max:5 | Tags |
+
+### Headers
+
+| Name | Type | Required | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| Authorization | string | Y |  | Bearer token |
+| Idempotency-Key | string | Y | 1..64 | Same on every retry |
+
+### Body
+
+- schema: \`createThingRequest\`
+- contentType: \`application/json\`
+- required: \`Y\`
+
+## Response
+
+### Success Responses
+
+| Status | Schema | Description |
+| --- | --- | --- |
+| 201 | createThingResponse | The new thing |
+
+### Standard Error Responses
+
+- 404 Not Found
+
+## Contract Schemas
+
+### Request Wrapper
+
+#### createThingRequest
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| name | string | Y | 1..50 | Name | Widget |
+| colour | $ref:Colour | N | nullable | Colour | RED |
+
+### Response Wrapper
+
+#### createThingResponse
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| thing | Thing | Y |  | The thing | |
+
+### Endpoint-Local Schemas
+
+#### Thing
+
+| Field | Type | Required | Constraints | Description | Example |
+| --- | --- | --- | --- | --- | --- |
+| thingId | string | Y | readOnly | Id | T-1 |
+| sizes | integer[] | N |  | Sizes | 1; 2 |
+| active | boolean | Y |  | Active | true |
+
+### Shared References
+
+- ErrorResponse
+- ErrorDetail
+- Colour
+
+## Validation Errors
+
+| Status | Code | Field | Message | Condition |
+| --- | --- | --- | --- | --- |
+| 422 | NAME_TAKEN | name | That name is taken. | Another thing in the group has it |
+
+## Sample Data
+
+### Request Example
+
+\`\`\`json
+{ "name": "Widget", "colour": "RED" }
+\`\`\`
+
+### Success Response Example
+
+\`\`\`json
+{ "thing": { "thingId": "T-1", "active": true } }
+\`\`\`
+
+### Validation Error Example
+
+\`\`\`json
+{ "status": 422, "errors": [{ "code": "NAME_TAKEN" }] }
+\`\`\`
+`);
+}
+
+function api(endpoint = createThing()): SourceFile[] {
+  return [
+    { path: "2-shared/conventions.md", text: CONVENTIONS },
+    { path: "2-shared/errors.md", text: ERRORS },
+    { path: "2-shared/enums.md", text: ENUMS },
+    { path: "3-endpoints/things/createThing.md", text: endpoint },
+  ];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Doc = any;
+
+describe("generateProject", () => {
+  it("builds the document from a clean API", () => {
+    const { diagnostics, document } = generateProject(api());
+    expect(diagnostics).toEqual([]);
+    const doc = document as Doc;
+    expect(doc.openapi).toBe("3.0.3");
+    expect(doc.info).toEqual({ title: "Things API", version: "1.2.0" });
+    expect(doc.servers).toEqual([{ url: "https://api.contoso.example/v1" }]);
+    expect(Object.keys(doc.components.schemas)).toEqual(["Colour", "ErrorResponse", "ErrorDetail", "createThingRequest", "createThingResponse", "Thing"]);
+
+    const op = doc.paths["/things/{groupId}"].post;
+    expect(op.operationId).toBe("createThing");
+    expect(op.description).toBe("Creates a thing in a group.\n\n### Access restrictions\n\nMembers of the group.");
+    expect(op.parameters).toEqual([
+      { name: "groupId", in: "path", description: "The group", required: true, schema: { type: "string", format: "uuid" } },
+      { $ref: "#/components/parameters/page" },
+      { name: "tag", in: "query", description: "Tags", required: false, schema: { type: "array", items: { type: "string" }, maxItems: 5 }, style: "form", explode: true },
+      // Required differs from the standard header, so it is written out with the endpoint's value.
+      { name: "Idempotency-Key", in: "header", description: "Same on every retry", required: true, schema: { type: "string", minLength: 1, maxLength: 64 } },
+    ]);
+    // Only the bearer header is listed, so the operation carries its own security.
+    expect(op.security).toEqual([{ bearerAuth: [] }]);
+    expect(op.requestBody.content["application/json"].example).toEqual({ name: "Widget", colour: "RED" });
+    expect(Object.keys(op.responses)).toEqual(["201", "404", "422"]);
+    expect(op.responses["404"]).toEqual({ $ref: "#/components/responses/404" });
+    expect(op.responses["422"]["x-validation-errors"]).toEqual([
+      { code: "NAME_TAKEN", field: "name", message: "That name is taken.", condition: "Another thing in the group has it" },
+    ]);
+
+    expect(doc.components.schemas.createThingRequest.properties.colour).toEqual({
+      allOf: [{ $ref: "#/components/schemas/Colour" }],
+      nullable: true,
+      description: "Colour",
+      example: "RED",
+    });
+    expect(doc.components.schemas.Thing.properties.sizes.example).toEqual([1, 2]);
+    expect(doc.components.schemas.Thing.properties.active.example).toBe(true);
+    expect(doc.components.schemas.ErrorDetail.properties.code.pattern).toBe("^[A-Z]{1,3}[A-Z0-9_]*$");
+    expect(doc.components.parameters.page.schema).toEqual({ type: "integer", minimum: 1, default: 1 });
+  });
+
+  it("writes OpenAPI 3.1 forms when asked", () => {
+    const doc = generateProject(api(), { settings: { openapi: "3.1" } }).document as Doc;
+    expect(doc.openapi).toBe("3.1.0");
+    expect(doc.components.schemas.createThingRequest.properties.colour).toEqual({
+      anyOf: [{ $ref: "#/components/schemas/Colour" }, { type: "null" }],
+      description: "Colour",
+      examples: ["RED"],
+    });
+  });
+
+  it("writes nothing when there are errors", () => {
+    const result = generateProject(api(createThing((t) => t.replace("| **Verb** | `POST` |", "| **Verb** | `FETCH` |"))));
+    expect(result.document).toBeUndefined();
+    expect(result.diagnostics.map((d) => d.code)).toContain("CS231");
+  });
+});
+
+describe("table and type checks", () => {
+  const codes = (edit: (t: string) => string) => validateProject(api(createThing(edit))).diagnostics.map((d) => `${d.code}:${d.line}`);
+
+  it.each([
+    ["CS200", (t: string) => t.replace("| Name | Type | Required | Constraints | Description |\n| --- | --- | --- | --- | --- |\n| groupId", "| Name | Type | Description |\n| --- | --- | --- |\n| groupId")],
+    ["CS201", (t: string) => t.replace("| groupId | string | Y | format:uuid | The group |", "| groupId | string | Y | The group |")],
+    ["CS203", (t: string) => t.replace("| groupId | string | Y |", "| groupId | string | Yes |")],
+    ["CS210", (t: string) => t.replace("| name | string | Y | 1..50 |", "| name | string | Y | maxlen:50 |")],
+    ["CS211", (t: string) => t.replace("| thingId | string | Y | readOnly |", "| thingId | integer | Y | format:uuid |")],
+    ["CS220", (t: string) => t.replace("| active | boolean |", "| active | bool |")],
+    ["CS230", (t: string) => t.replace("| **Summary** | `Create a thing` |\n", "")],
+    ["CS232", (t: string) => t.replace("`/things/{groupId}`", "`things/{groupId}?x=1`")],
+    ["CS300", (t: string) => t.replace("| thing | Thing |", "| thing | Gadget |")],
+    ["CS400", (t: string) => t.replace('{ "name": "Widget", "colour": "RED" }', '{ "name": "Widget", }')],
+  ])("reports %s", (code, edit) => {
+    expect(codes(edit).some((c) => c.startsWith(`${code}:`))).toBe(true);
+  });
+
+  it("points at the line of the problem", () => {
+    const text = createThing((t) => t.replace("| active | boolean |", "| active | bool |"));
+    const line = text.split("\n").findIndex((l) => l.startsWith("| active | bool |")) + 1;
+    expect(codes((t) => t.replace("| active | boolean |", "| active | bool |"))).toEqual([`CS220:${line}`]);
+  });
+
+  it("ignores tables inside comments", () => {
+    expect(codes((t) => t.replace("## Validation Errors\n", "## Validation Errors\n\n<!--\n| a | b |\n-->\n"))).toEqual([]);
+  });
+
+  it("keeps a pattern with commas whole", () => {
+    expect(parseConstraints("pattern:/^[A-Z]{1,3}$/, max:10")).toEqual({ constraints: { pattern: "^[A-Z]{1,3}$", max: 10 }, problems: [] });
+    expect(parseConstraints("-5..100").constraints).toEqual({ min: -5, max: 100 });
+    expect(parseConstraints("10..1").problems).toHaveLength(1);
+  });
+});

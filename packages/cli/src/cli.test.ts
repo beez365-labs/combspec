@@ -1,9 +1,11 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ENDPOINT_TEMPLATE, fillTemplate, validateProject } from "@combspec/core";
+import { validate as validateOpenApi } from "@readme/openapi-parser";
+import { ENDPOINT_TEMPLATE, fillTemplate, generateProject, validateProject } from "@combspec/core";
+import { stringify } from "yaml";
 import { main } from "./cli.js";
 import { readProject } from "./readProject.js";
 
@@ -38,6 +40,20 @@ describe("The endpoint template", () => {
     expect(filled).not.toMatch(/\{(tag|operationId)\}/);
     expect(filled).toContain("`/rooms/{id}`");
     expect(filled).toContain("#### getRoomNoteResponse");
+  });
+});
+
+describe("Contoso OpenAPI", () => {
+  it("is up to date: the committed openapi.yaml and openapi.json are what generate writes", async () => {
+    const { document } = generateProject(await readProject(contoso));
+    expect(await readFile(join(contoso, "openapi.json"), "utf8")).toBe(`${JSON.stringify(document, null, 2)}\n`);
+    expect(await readFile(join(contoso, "openapi.yaml"), "utf8")).toBe(stringify(document, { lineWidth: 0, aliasDuplicateObjects: false }));
+  });
+
+  it.each(["3.0.3", "3.1"] as const)("is a valid OpenAPI %s document", async (openapi) => {
+    const { document } = generateProject(await readProject(contoso), { settings: { openapi } });
+    const result = await validateOpenApi(structuredClone(document) as never);
+    expect(result.valid ? [] : result).toEqual([]);
   });
 });
 
@@ -96,10 +112,31 @@ describe("combspec command", () => {
     expect(out).toContain("already exists");
   });
 
+  it("generates from a subfolder, writing both files at the API's root", async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), "combspec-")), "contoso");
+    await cp(contoso, dir, { recursive: true, filter: (src) => !/openapi\.(yaml|json)$/.test(src) });
+    expect(await main(["generate", join(dir, "3-endpoints/rooms"), "--openapi", "3.1"])).toBe(0);
+    expect(out).toContain("OpenAPI 3.1.0, 9 operations, 0 warnings.");
+    expect(JSON.parse(await readFile(join(dir, "openapi.json"), "utf8")).openapi).toBe("3.1.0");
+    expect(await readFile(join(dir, "openapi.yaml"), "utf8")).toMatch(/^openapi: 3\.1\.0\n/);
+  });
+
+  it("writes nothing when there are errors", async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), "combspec-")), "contoso");
+    await cp(contoso, dir, { recursive: true, filter: (src) => !/openapi\.(yaml|json)$/.test(src) });
+    const file = join(dir, "3-endpoints/rooms/getRoom.md");
+    await writeFile(file, (await readFile(file, "utf8")).replace("| **Verb** | `GET` |", "| **Verb** | `FETCH` |"));
+    expect(await main(["generate", dir])).toBe(1);
+    expect(out).toContain("error CS231");
+    expect(out).toContain("Nothing written: 1 error, 0 warnings.");
+    await expect(readFile(join(dir, "openapi.json"), "utf8")).rejects.toThrow();
+  });
+
   it("exits 2 for usage problems and unbuilt commands", async () => {
     expect(await main([])).toBe(2);
     expect(await main(["validate", tmpdir()])).toBe(2);
-    expect(await main(["generate", contoso])).toBe(2);
+    expect(await main(["check", contoso])).toBe(2);
+    expect(await main(["generate", contoso, "--openapi", "2.0"])).toBe(2);
     expect(await main(["frobnicate"])).toBe(2);
   });
 });

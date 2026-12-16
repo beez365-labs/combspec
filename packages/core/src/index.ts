@@ -1,7 +1,9 @@
 export { diagnostic, formatDiagnostic, hasErrors, sortDiagnostics, type Diagnostic, type Severity } from "./diagnostics.js";
 export { scanHeadings, splitLines, type Heading } from "./markdown.js";
 export { checkEndpointStructure } from "./structure.js";
-export { normalisePath, validateProject, type SourceFile, type ValidateOptions, type ValidationResult } from "./project.js";
+export { generateProject, normalisePath, validateProject, type GenerateResult, type SourceFile, type ValidateOptions, type ValidationResult } from "./project.js";
+export type { ApiModel, Endpoint, Field, Param, SchemaDef } from "./model.js";
+export type { Json } from "./openapi.js";
 export {
   checkSetting,
   DEFAULT_SETTINGS,

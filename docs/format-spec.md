@@ -79,7 +79,7 @@ The `Type` column in parameter and field tables takes one of:
 | Type | Meaning | OpenAPI |
 | --- | --- | --- |
 | `string`, `integer`, `number`, `boolean` | Plain types | same `type` |
-| `SchemaName` | A schema: endpoint-local, or shared from `2-shared/schemas.md` / `2-shared/errors.md` | `$ref: '#/components/schemas/SchemaName'` |
+| `SchemaName` | A schema: endpoint-local, or shared from `2-shared/schemas.md` / `2-shared/errors.md`. PascalCase, so a lower-case word that is not a plain type is reported as an unknown type (CS220) | `$ref: '#/components/schemas/SchemaName'` |
 | `$ref:EnumName` | An enum from `2-shared/enums.md` | `$ref: '#/components/schemas/EnumName'` |
 | `T[]` | An array of any of the above, for example `string[]`, `Room[]`, `$ref:RoomType[]` | `type: array`, `items:` T |
 
@@ -312,7 +312,14 @@ Field tables as in 4.6. They become `components/schemas`.
 - `info` from the API section of the conventions; `servers` from Servers + Base Path; `tags` from the Tags section.
 - `paths` sorted by URL, operations in the order GET, POST, PUT, PATCH, DELETE.
 - `components`: `schemas` (shared, enums, errors, wrappers, local), `parameters` (standard headers and paging), `responses` (standard errors), `securitySchemes`.
-- Every generated item carries `x-combspec-source: <file>#L<line>` only when `--trace` is given, so the default output has no tool noise.
+- Both files are written at the API's root. `generate` always reads the whole API, even when it is given a folder inside it.
+- **A field that is a schema or an enum** and also has a description, `nullable` or `readOnly`: in 3.0 the `$ref` is wrapped in `allOf`, because 3.0 ignores keys beside a `$ref`; in 3.1 the keys sit beside the `$ref`, and `nullable` becomes `anyOf` with `{ type: null }`.
+- **Parameters:** a standard header or paging parameter listed with the same Required value and constraints as the shared one becomes a `$ref`; one with a different Required value (for example `Idempotency-Key` required on a write) is written out in full with the endpoint's value.
+- **Security:** all schemes apply at the root. An operation whose Headers table leaves a scheme's header out gets its own `security` list with the schemes it does list, or `security: []` when it lists none.
+- **Error responses:** a status from Standard Error Responses with no validation errors is a `$ref` to the shared response. A status with validation errors is written out: the shared description, then the codes, with the Validation Error Example as its example and the rows in `x-validation-errors` (`code`, `field`, `message`, `condition`).
+- **Examples:** the Example column becomes each property's `example` (3.0) or `examples` (3.1), converted to the field's type; arrays split on `;`. The Sample Data blocks become the `example` of the request body and responses.
+
+comment: `--trace` is not built yet. Planned: every generated item carries `x-combspec-source: <file>#L<line>` only when `--trace` is given, so the default output has no tool noise.
 
 ## 7. Diagnostics
 
@@ -372,7 +379,7 @@ Errors stop `generate`. Warnings do not, unless `--strict`.
 | CS410 | error | Sample does not match its schema |
 | CS420 | error | Validation error sample uses a code not in the Validation Errors table |
 
-comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. Implemented so far: CS100–CS104, CS110–CS113 and CS120.
+comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. Implemented so far: CS100–CS104, CS110–CS113, CS120, CS200–CS205, CS210, CS211, CS220, CS230–CS232, CS300 and CS400. Next: the cross-file checks (CS320–CS391) and the sample checks (CS401–CS420).
 
 ## 8. Decisions in this draft, for review
 

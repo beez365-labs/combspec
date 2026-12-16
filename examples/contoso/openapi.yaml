@@ -1,0 +1,1429 @@
+openapi: 3.0.3
+info:
+  title: Contoso Workspace Bookings API
+  version: 1.0.0
+  description: Lets Contoso staff find meeting rooms, desks and phone booths in Contoso offices, book them, change or cancel bookings, and check in when they arrive.
+  contact:
+    email: workspace-api@contoso.example
+servers:
+  - url: https://api.contoso.example/v1
+  - url: https://api-test.contoso.example/v1
+security:
+  - bearerAuth: []
+    subscriptionKey: []
+tags:
+  - name: rooms
+    description: Rooms, desks and phone booths that can be booked, and when they are free
+  - name: bookings
+    description: Bookings made by Contoso staff
+paths:
+  /bookings:
+    get:
+      tags:
+        - bookings
+      summary: List my bookings
+      description: |-
+        Lists the signed-in staff member's own bookings, newest start time first, optionally filtered by status and by a time window.
+
+        ### Access restrictions
+
+        Any signed-in Contoso staff member may call this operation. Only bookings the caller organised are returned, whatever roles they hold; administrators use reporting tools to see other people's bookings.
+      operationId: listMyBookings
+      parameters:
+        - name: status
+          in: query
+          description: Only bookings with one of these statuses; repeat the parameter for more than one
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/BookingStatus"
+          style: form
+          explode: true
+        - name: from
+          in: query
+          description: Only bookings that end after this time
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only bookings that start before this time
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: One page of the caller's bookings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listMyBookingsResponse"
+              example:
+                items:
+                  - bookingId: B-10442
+                    roomId: R-0217
+                    title: Quarterly planning
+                    startTime: 2027-02-03T09:00:00+11:00
+                    endTime: 2027-02-03T10:30:00+11:00
+                    attendeeCount: 6
+                    status: CONFIRMED
+                    organiserEmail: ana.silva@contoso.example
+                    createdAt: 2027-01-20T14:05:12+11:00
+                    checkedInAt: null
+                    cancelledAt: null
+                  - bookingId: B-10398
+                    roomId: R-0045
+                    title: Focus time
+                    startTime: 2027-01-28T09:00:00+11:00
+                    endTime: 2027-01-28T17:00:00+11:00
+                    attendeeCount: 1
+                    status: CANCELLED
+                    organiserEmail: ana.silva@contoso.example
+                    createdAt: 2027-01-15T10:22:03+11:00
+                    checkedInAt: null
+                    cancelledAt: 2027-01-27T16:40:18+11:00
+                paging:
+                  page: 1
+                  pageSize: 20
+                  totalItems: 2
+                  totalPages: 1
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `TIME_WINDOW_INVALID` (to): The "to" time must be after the "from" time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: 5e81d3a2-0c6f-4b97-a4e8-1d2f3c9b7e05
+                errors:
+                  - code: TIME_WINDOW_INVALID
+                    field: to
+                    message: The "to" time must be after the "from" time.
+          x-validation-errors:
+            - code: TIME_WINDOW_INVALID
+              field: to
+              message: The "to" time must be after the "from" time.
+              condition: Both `from` and `to` are given and `to` is the same as or earlier than `from`
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+    post:
+      tags:
+        - bookings
+      summary: Book a space
+      description: |-
+        Books a room, desk or booth for the signed-in staff member for one period on one day. The booking is confirmed straight away; the organiser must check in within 15 minutes of the start time or the space is released.
+
+        ### Access restrictions
+
+        Any signed-in Contoso staff member may book a space for themselves. The organiser is always the signed-in staff member; booking on someone else's behalf is not supported in this version.
+      operationId: createBooking
+      parameters:
+        - $ref: "#/components/parameters/X-Request-ID"
+        - name: Idempotency-Key
+          in: header
+          description: Chosen by the caller for an operation that creates or changes data, and kept the same when the call is retried. A retry with the same key returns the first result instead of acting twice. Required on those operations.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/createBookingRequest"
+            example:
+              roomId: R-0217
+              title: Quarterly planning
+              startTime: 2027-02-03T09:00:00+11:00
+              endTime: 2027-02-03T10:30:00+11:00
+              attendeeCount: 6
+      responses:
+        "201":
+          description: The booking was made and is confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/createBookingResponse"
+              example:
+                booking:
+                  bookingId: B-10442
+                  roomId: R-0217
+                  title: Quarterly planning
+                  startTime: 2027-02-03T09:00:00+11:00
+                  endTime: 2027-02-03T10:30:00+11:00
+                  attendeeCount: 6
+                  status: CONFIRMED
+                  organiserEmail: ana.silva@contoso.example
+                  createdAt: 2027-01-20T14:05:12+11:00
+                  checkedInAt: null
+                  cancelledAt: null
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `START_IN_PAST` (startTime): The start time must be in the future.
+            - `BOOKING_TOO_FAR_AHEAD` (startTime): Spaces can be booked up to 90 days ahead.
+            - `NOT_ON_QUARTER_HOUR` (startTime): Start and end times must be on the hour or at 15, 30 or 45 minutes past.
+            - `END_BEFORE_START` (endTime): The end time must be after the start time.
+            - `BOOKING_TOO_LONG` (endTime): A booking can be at most 8 hours, on one day.
+            - `OUTSIDE_OPENING_HOURS` (startTime): The office is closed for some or all of that time.
+            - `TOO_MANY_ATTENDEES` (attendeeCount): This space holds fewer people than that.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: 3f2b8c1e-5d47-4a9e-9c61-2b7f0e4d8a10
+                errors:
+                  - code: END_BEFORE_START
+                    field: endTime
+                    message: The end time must be after the start time.
+                  - code: TOO_MANY_ATTENDEES
+                    field: attendeeCount
+                    message: This space holds fewer people than that.
+          x-validation-errors:
+            - code: START_IN_PAST
+              field: startTime
+              message: The start time must be in the future.
+              condition: "`startTime` is now or earlier"
+            - code: BOOKING_TOO_FAR_AHEAD
+              field: startTime
+              message: Spaces can be booked up to 90 days ahead.
+              condition: "`startTime` is more than 90 days from now"
+            - code: NOT_ON_QUARTER_HOUR
+              field: startTime
+              message: Start and end times must be on the hour or at 15, 30 or 45 minutes past.
+              condition: "`startTime` or `endTime` is not on a 15-minute boundary (reported once, against `startTime`)"
+            - code: END_BEFORE_START
+              field: endTime
+              message: The end time must be after the start time.
+              condition: "`endTime` is the same as or earlier than `startTime`"
+            - code: BOOKING_TOO_LONG
+              field: endTime
+              message: A booking can be at most 8 hours, on one day.
+              condition: The period is longer than 8 hours, or crosses midnight in the office's time zone
+            - code: OUTSIDE_OPENING_HOURS
+              field: startTime
+              message: The office is closed for some or all of that time.
+              condition: Any part of the period falls outside the office's opening hours
+            - code: TOO_MANY_ATTENDEES
+              field: attendeeCount
+              message: This space holds fewer people than that.
+              condition: "`attendeeCount` is greater than the space's capacity"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /bookings/{bookingId}:
+    get:
+      tags:
+        - bookings
+      summary: Get one booking
+      description: |-
+        Returns one booking with its current status.
+
+        ### Access restrictions
+
+        The organiser of the booking may read it. Staff with the Workplace Administrator role may read any booking. For anyone else the booking is treated as not existing (404), so the API does not reveal which booking ids are in use.
+      operationId: getBooking
+      parameters:
+        - name: bookingId
+          in: path
+          description: Contoso's id for the booking
+          required: true
+          schema:
+            type: string
+            pattern: ^B-[0-9]{5}$
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: The booking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getBookingResponse"
+              example:
+                booking:
+                  bookingId: B-10442
+                  roomId: R-0217
+                  title: Quarterly planning
+                  startTime: 2027-02-03T09:00:00+11:00
+                  endTime: 2027-02-03T10:30:00+11:00
+                  attendeeCount: 6
+                  status: CHECKED_IN
+                  organiserEmail: ana.silva@contoso.example
+                  createdAt: 2027-01-20T14:05:12+11:00
+                  checkedInAt: 2027-02-03T08:56:40+11:00
+                  cancelledAt: null
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+    patch:
+      tags:
+        - bookings
+      summary: Move a booking to another time
+      description: |-
+        Changes the start and end time of a confirmed booking, keeping the same space. The new period must be free; the booking's own current period counts as free, so a meeting can be extended.
+
+        ### Access restrictions
+
+        Only the organiser of the booking may change it. For anyone else the booking is treated as not existing (404).
+      operationId: changeBookingTime
+      parameters:
+        - name: bookingId
+          in: path
+          description: Contoso's id for the booking
+          required: true
+          schema:
+            type: string
+            pattern: ^B-[0-9]{5}$
+        - $ref: "#/components/parameters/X-Request-ID"
+        - name: Idempotency-Key
+          in: header
+          description: Chosen by the caller for an operation that creates or changes data, and kept the same when the call is retried. A retry with the same key returns the first result instead of acting twice. Required on those operations.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/changeBookingTimeRequest"
+            example:
+              startTime: 2027-02-03T09:30:00+11:00
+              endTime: 2027-02-03T11:00:00+11:00
+      responses:
+        "200":
+          description: The booking with its new times
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/changeBookingTimeResponse"
+              example:
+                booking:
+                  bookingId: B-10442
+                  roomId: R-0217
+                  title: Quarterly planning
+                  startTime: 2027-02-03T09:30:00+11:00
+                  endTime: 2027-02-03T11:00:00+11:00
+                  attendeeCount: 6
+                  status: CONFIRMED
+                  organiserEmail: ana.silva@contoso.example
+                  createdAt: 2027-01-20T14:05:12+11:00
+                  checkedInAt: null
+                  cancelledAt: null
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "409":
+          $ref: "#/components/responses/409"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `BOOKING_NOT_CHANGEABLE`: Only confirmed bookings that have not started can be moved.
+            - `START_IN_PAST` (startTime): The start time must be in the future.
+            - `BOOKING_TOO_FAR_AHEAD` (startTime): Spaces can be booked up to 90 days ahead.
+            - `NOT_ON_QUARTER_HOUR` (startTime): Start and end times must be on the hour or at 15, 30 or 45 minutes past.
+            - `END_BEFORE_START` (endTime): The end time must be after the start time.
+            - `BOOKING_TOO_LONG` (endTime): A booking can be at most 8 hours, on one day.
+            - `OUTSIDE_OPENING_HOURS` (startTime): The office is closed for some or all of that time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: c47a9e13-82d0-4b5f-b6a1-0e3f5d2c8b94
+                errors:
+                  - code: BOOKING_NOT_CHANGEABLE
+                    message: Only confirmed bookings that have not started can be moved.
+          x-validation-errors:
+            - code: BOOKING_NOT_CHANGEABLE
+              message: Only confirmed bookings that have not started can be moved.
+              condition: The booking's status is not `CONFIRMED`, or its current start time has passed
+            - code: START_IN_PAST
+              field: startTime
+              message: The start time must be in the future.
+              condition: "`startTime` is now or earlier"
+            - code: BOOKING_TOO_FAR_AHEAD
+              field: startTime
+              message: Spaces can be booked up to 90 days ahead.
+              condition: "`startTime` is more than 90 days from now"
+            - code: NOT_ON_QUARTER_HOUR
+              field: startTime
+              message: Start and end times must be on the hour or at 15, 30 or 45 minutes past.
+              condition: "`startTime` or `endTime` is not on a 15-minute boundary (reported once, against `startTime`)"
+            - code: END_BEFORE_START
+              field: endTime
+              message: The end time must be after the start time.
+              condition: "`endTime` is the same as or earlier than `startTime`"
+            - code: BOOKING_TOO_LONG
+              field: endTime
+              message: A booking can be at most 8 hours, on one day.
+              condition: The period is longer than 8 hours, or crosses midnight in the office's time zone
+            - code: OUTSIDE_OPENING_HOURS
+              field: startTime
+              message: The office is closed for some or all of that time.
+              condition: Any part of the period falls outside the office's opening hours
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /bookings/{bookingId}/cancellation:
+    post:
+      tags:
+        - bookings
+      summary: Cancel a booking
+      description: |-
+        Cancels a confirmed booking so the space can be booked by someone else. The booking is kept, with status CANCELLED and the reason, for workplace reporting.
+
+        ### Access restrictions
+
+        The organiser of the booking may cancel it. Staff with the Workplace Administrator role may cancel any booking, for example when a room is closed at short notice. For anyone else the booking is treated as not existing (404).
+      operationId: cancelBooking
+      parameters:
+        - name: bookingId
+          in: path
+          description: Contoso's id for the booking
+          required: true
+          schema:
+            type: string
+            pattern: ^B-[0-9]{5}$
+        - $ref: "#/components/parameters/X-Request-ID"
+        - name: Idempotency-Key
+          in: header
+          description: Chosen by the caller for an operation that creates or changes data, and kept the same when the call is retried. A retry with the same key returns the first result instead of acting twice. Required on those operations.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/cancelBookingRequest"
+            example:
+              reason: PLANS_CHANGED
+              note: Workshop moved to March
+      responses:
+        "200":
+          description: The booking, now cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/cancelBookingResponse"
+              example:
+                booking:
+                  bookingId: B-10442
+                  roomId: R-0217
+                  title: Quarterly planning
+                  startTime: 2027-02-03T09:00:00+11:00
+                  endTime: 2027-02-03T10:30:00+11:00
+                  attendeeCount: 6
+                  status: CANCELLED
+                  organiserEmail: ana.silva@contoso.example
+                  createdAt: 2027-01-20T14:05:12+11:00
+                  checkedInAt: null
+                  cancelledAt: 2027-02-01T17:12:45+11:00
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `BOOKING_NOT_CANCELLABLE`: This booking has already ended, been cancelled or been released.
+            - `NOTE_REQUIRED` (note): Please say why you are cancelling.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: 07d6b2f9-4e1a-4c83-9f50-a3b8e2d1c764
+                errors:
+                  - code: NOTE_REQUIRED
+                    field: note
+                    message: Please say why you are cancelling.
+          x-validation-errors:
+            - code: BOOKING_NOT_CANCELLABLE
+              message: This booking has already ended, been cancelled or been released.
+              condition: The booking's status is not `CONFIRMED` or `CHECKED_IN`, or its end time has passed
+            - code: NOTE_REQUIRED
+              field: note
+              message: Please say why you are cancelling.
+              condition: "`reason` is `OTHER` and `note` is missing or blank"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /bookings/{bookingId}/check-in:
+    post:
+      tags:
+        - bookings
+      summary: Check in to a booking
+      description: |-
+        Records that the organiser has arrived. Check-in opens 15 minutes before the start time and closes 15 minutes after it; a booking not checked in by then is released so others can use the space.
+
+        ### Access restrictions
+
+        Only the organiser of the booking may check in. For anyone else the booking is treated as not existing (404).
+      operationId: checkInBooking
+      parameters:
+        - name: bookingId
+          in: path
+          description: Contoso's id for the booking
+          required: true
+          schema:
+            type: string
+            pattern: ^B-[0-9]{5}$
+        - $ref: "#/components/parameters/X-Request-ID"
+        - name: Idempotency-Key
+          in: header
+          description: Chosen by the caller for an operation that creates or changes data, and kept the same when the call is retried. A retry with the same key returns the first result instead of acting twice. Required on those operations.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The booking, now checked in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/checkInBookingResponse"
+              example:
+                booking:
+                  bookingId: B-10442
+                  roomId: R-0217
+                  title: Quarterly planning
+                  startTime: 2027-02-03T09:00:00+11:00
+                  endTime: 2027-02-03T10:30:00+11:00
+                  attendeeCount: 6
+                  status: CHECKED_IN
+                  organiserEmail: ana.silva@contoso.example
+                  createdAt: 2027-01-20T14:05:12+11:00
+                  checkedInAt: 2027-02-03T08:56:40+11:00
+                  cancelledAt: null
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `CHECK_IN_NOT_OPEN`: You can check in from 15 minutes before the start time.
+            - `CHECK_IN_CLOSED`: Check-in has closed and the space has been released.
+            - `BOOKING_NOT_CONFIRMED`: Only confirmed bookings can be checked in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: b2e5c08d-6f3a-4d19-8a72-5c0e9f4b1d36
+                errors:
+                  - code: CHECK_IN_NOT_OPEN
+                    message: You can check in from 15 minutes before the start time.
+          x-validation-errors:
+            - code: CHECK_IN_NOT_OPEN
+              message: You can check in from 15 minutes before the start time.
+              condition: It is more than 15 minutes before the start time
+            - code: CHECK_IN_CLOSED
+              message: Check-in has closed and the space has been released.
+              condition: It is more than 15 minutes after the start time, or the status is `RELEASED`
+            - code: BOOKING_NOT_CONFIRMED
+              message: Only confirmed bookings can be checked in.
+              condition: The status is `CANCELLED`
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /rooms:
+    get:
+      tags:
+        - rooms
+      summary: Find rooms, desks and booths
+      description: |-
+        Lists the spaces that can be booked, filtered by office, type, size and equipment. Used to choose a space before checking when it is free.
+
+        ### Access restrictions
+
+        Any signed-in Contoso staff member may call this operation. Every bookable space is returned; spaces that are closed for maintenance are left out.
+      operationId: listRooms
+      parameters:
+        - name: site
+          in: query
+          description: Only spaces in this office, for example `Sydney`
+          required: false
+          schema:
+            type: string
+            maxLength: 50
+        - name: type
+          in: query
+          description: Only spaces of this type
+          required: false
+          schema:
+            $ref: "#/components/schemas/RoomType"
+        - name: minCapacity
+          in: query
+          description: Only spaces that hold at least this many people
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: feature
+          in: query
+          description: Only spaces that have all of these features; repeat the parameter for more than one
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/page"
+        - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: One page of matching spaces, sorted by site, floor and name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listRoomsResponse"
+              example:
+                items:
+                  - roomId: R-0217
+                    name: Harbour View
+                    type: MEETING_ROOM
+                    site: Sydney
+                    floor: 12
+                    capacity: 8
+                    features:
+                      - screen
+                      - whiteboard
+                      - video-conferencing
+                  - roomId: R-0231
+                    name: Bridge
+                    type: MEETING_ROOM
+                    site: Sydney
+                    floor: 12
+                    capacity: 10
+                    features:
+                      - screen
+                      - video-conferencing
+                paging:
+                  page: 1
+                  pageSize: 20
+                  totalItems: 2
+                  totalPages: 1
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `UNKNOWN_SITE` (site): There is no Contoso office with that name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: 3f2b8c1e-5d47-4a9e-9c61-2b7f0e4d8a10
+                errors:
+                  - code: UNKNOWN_SITE
+                    field: site
+                    message: There is no Contoso office with that name.
+          x-validation-errors:
+            - code: UNKNOWN_SITE
+              field: site
+              message: There is no Contoso office with that name.
+              condition: "`site` is given and is not one of Contoso's offices"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /rooms/{roomId}:
+    get:
+      tags:
+        - rooms
+      summary: Get one room, desk or booth
+      description: |-
+        Returns the details of one bookable space: where it is, how many people it holds and what equipment it has.
+
+        ### Access restrictions
+
+        Any signed-in Contoso staff member may call this operation for any space, including spaces that are closed for maintenance.
+      operationId: getRoom
+      parameters:
+        - name: roomId
+          in: path
+          description: Contoso's id for the space
+          required: true
+          schema:
+            type: string
+            pattern: ^R-[0-9]{4}$
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: The space
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/getRoomResponse"
+              example:
+                room:
+                  roomId: R-0217
+                  name: Harbour View
+                  type: MEETING_ROOM
+                  site: Sydney
+                  floor: 12
+                  capacity: 8
+                  features:
+                    - screen
+                    - whiteboard
+                    - video-conferencing
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+  /rooms/{roomId}/availability:
+    get:
+      tags:
+        - rooms
+      summary: See when a space is free
+      description: |-
+        Returns the free time slots for one space on one day, within the office's opening hours, so the caller can offer only times that can be booked.
+
+        ### Access restrictions
+
+        Any signed-in Contoso staff member may call this operation. The free slots are returned without saying who holds the other bookings.
+      operationId: listRoomAvailability
+      parameters:
+        - name: roomId
+          in: path
+          description: Contoso's id for the space
+          required: true
+          schema:
+            type: string
+            pattern: ^R-[0-9]{4}$
+        - name: date
+          in: query
+          description: The day to check, in the office's local time zone
+          required: true
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/X-Request-ID"
+      responses:
+        "200":
+          description: The free slots for that day, in time order; empty when the space is fully booked or the office is closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/listRoomAvailabilityResponse"
+              example:
+                roomId: R-0217
+                date: 2027-02-03
+                timeZone: Australia/Sydney
+                freeSlots:
+                  - startTime: 2027-02-03T08:00:00+11:00
+                    endTime: 2027-02-03T09:00:00+11:00
+                  - startTime: 2027-02-03T10:30:00+11:00
+                    endTime: 2027-02-03T14:00:00+11:00
+                  - startTime: 2027-02-03T15:30:00+11:00
+                    endTime: 2027-02-03T18:00:00+11:00
+        "400":
+          $ref: "#/components/responses/400"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "422":
+          description: |-
+            The request is well formed but breaks a business rule; see the operation's Validation Errors
+
+            Validation errors:
+
+            - `DATE_IN_PAST` (date): Choose today or a later day.
+            - `DATE_TOO_FAR_AHEAD` (date): Spaces can be booked up to 90 days ahead.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                type: https://api.contoso.example/problems/validation
+                title: The request breaks one or more business rules
+                status: 422
+                requestId: 9a0c2e47-1b3d-4f6a-8e25-7c4d1f9b0a63
+                errors:
+                  - code: DATE_TOO_FAR_AHEAD
+                    field: date
+                    message: Spaces can be booked up to 90 days ahead.
+          x-validation-errors:
+            - code: DATE_IN_PAST
+              field: date
+              message: Choose today or a later day.
+              condition: "`date` is before today in the office's time zone"
+            - code: DATE_TOO_FAR_AHEAD
+              field: date
+              message: Spaces can be booked up to 90 days ahead.
+              condition: "`date` is more than 90 days after today"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+components:
+  schemas:
+    Room:
+      type: object
+      required:
+        - roomId
+        - name
+        - type
+        - site
+        - floor
+        - capacity
+      properties:
+        roomId:
+          type: string
+          pattern: ^R-[0-9]{4}$
+          description: Contoso's id for the room, desk or booth
+          example: R-0217
+        name:
+          type: string
+          maxLength: 100
+          description: Name shown on the door or desk sign
+          example: Harbour View
+        type:
+          allOf:
+            - $ref: "#/components/schemas/RoomType"
+          description: What kind of space it is
+          example: MEETING_ROOM
+        site:
+          type: string
+          maxLength: 50
+          description: Office the space is in
+          example: Sydney
+        floor:
+          type: integer
+          minimum: -5
+          maximum: 100
+          description: Floor number; ground floor is 0
+          example: 12
+        capacity:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Number of people the space holds
+          example: 8
+        features:
+          type: array
+          items:
+            type: string
+          description: Equipment in the space, for example a screen or whiteboard
+          example:
+            - screen
+            - whiteboard
+            - video-conferencing
+    Booking:
+      type: object
+      required:
+        - bookingId
+        - roomId
+        - title
+        - startTime
+        - endTime
+        - attendeeCount
+        - status
+        - organiserEmail
+        - createdAt
+      properties:
+        bookingId:
+          type: string
+          pattern: ^B-[0-9]{5}$
+          description: Contoso's id for the booking
+          example: B-10442
+        roomId:
+          type: string
+          pattern: ^R-[0-9]{4}$
+          description: The room, desk or booth that is booked
+          example: R-0217
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: What the booking is for, shown on the room's screen
+          example: Quarterly planning
+        startTime:
+          type: string
+          format: date-time
+          description: When the booking starts, with time zone offset
+          example: 2027-02-03T09:00:00+11:00
+        endTime:
+          type: string
+          format: date-time
+          description: When the booking ends, with time zone offset
+          example: 2027-02-03T10:30:00+11:00
+        attendeeCount:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Number of people expected, including the organiser
+          example: 6
+        status:
+          allOf:
+            - $ref: "#/components/schemas/BookingStatus"
+          description: Where the booking is in its life
+          example: CONFIRMED
+        organiserEmail:
+          type: string
+          format: email
+          readOnly: true
+          description: Email of the staff member who made the booking
+          example: ana.silva@contoso.example
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When the booking was made
+          example: 2027-01-20T14:05:12+11:00
+        checkedInAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the organiser checked in, if they have
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: When the booking was cancelled, if it was
+    PageInfo:
+      type: object
+      required:
+        - page
+        - pageSize
+        - totalItems
+        - totalPages
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          description: This page's number
+          example: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Items per page, as requested
+          example: 20
+        totalItems:
+          type: integer
+          minimum: 0
+          description: Number of items across all pages
+          example: 47
+        totalPages:
+          type: integer
+          minimum: 0
+          description: Number of pages; 0 when there are no items
+          example: 3
+    RoomType:
+      type: string
+      description: |-
+        - `MEETING_ROOM`: A closed room for meetings, with a capacity of two or more
+        - `DESK`: A single desk in an open-plan area
+        - `PHONE_BOOTH`: A small closed booth for one person, for calls
+      enum:
+        - MEETING_ROOM
+        - DESK
+        - PHONE_BOOTH
+      x-enum-descriptions:
+        MEETING_ROOM: A closed room for meetings, with a capacity of two or more
+        DESK: A single desk in an open-plan area
+        PHONE_BOOTH: A small closed booth for one person, for calls
+    BookingStatus:
+      type: string
+      description: |-
+        - `CONFIRMED`: Booked and not yet started
+        - `CHECKED_IN`: The person who booked has arrived and checked in
+        - `CANCELLED`: Cancelled by the person who booked, or by a workplace administrator
+        - `RELEASED`: Not checked in within 15 minutes of the start time, so the space was given back
+      enum:
+        - CONFIRMED
+        - CHECKED_IN
+        - CANCELLED
+        - RELEASED
+      x-enum-descriptions:
+        CONFIRMED: Booked and not yet started
+        CHECKED_IN: The person who booked has arrived and checked in
+        CANCELLED: Cancelled by the person who booked, or by a workplace administrator
+        RELEASED: Not checked in within 15 minutes of the start time, so the space was given back
+    CancellationReason:
+      type: string
+      description: |-
+        - `PLANS_CHANGED`: The meeting or event is no longer happening
+        - `SPACE_UNSUITABLE`: The room or desk did not suit, for example missing equipment
+        - `BOOKED_ELSEWHERE`: Another space was booked instead
+        - `OTHER`: Any other reason; a note is expected
+      enum:
+        - PLANS_CHANGED
+        - SPACE_UNSUITABLE
+        - BOOKED_ELSEWHERE
+        - OTHER
+      x-enum-descriptions:
+        PLANS_CHANGED: The meeting or event is no longer happening
+        SPACE_UNSUITABLE: The room or desk did not suit, for example missing equipment
+        BOOKED_ELSEWHERE: Another space was booked instead
+        OTHER: Any other reason; a note is expected
+    ErrorResponse:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - requestId
+      properties:
+        type:
+          type: string
+          format: uri
+          description: Identifies the kind of problem; links to its documentation
+          example: https://api.contoso.example/problems/validation
+        title:
+          type: string
+          maxLength: 200
+          description: Short, human-readable summary of the problem
+          example: The request breaks one or more business rules
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: HTTP status code, repeated for convenience
+          example: 422
+        requestId:
+          type: string
+          format: uuid
+          description: The X-Request-ID of the call, for support
+          example: 3f2b8c1e-5d47-4a9e-9c61-2b7f0e4d8a10
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+          description: One entry per problem found; present for 400 and 422
+    ErrorDetail:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]*$
+          description: Stable, machine-readable code; listed in each operation's Validation Errors
+          example: START_IN_PAST
+        field:
+          type: string
+          description: Path of the request field the problem is about, when there is one
+          example: startTime
+        message:
+          type: string
+          maxLength: 500
+          description: Text that can be shown to the person using the calling application
+          example: The start time must be in the future.
+    cancelBookingRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          allOf:
+            - $ref: "#/components/schemas/CancellationReason"
+          description: Why the booking is cancelled
+          example: PLANS_CHANGED
+        note:
+          type: string
+          maxLength: 500
+          description: More detail; required when the reason is `OTHER`
+          example: Workshop moved to March
+    cancelBookingResponse:
+      type: object
+      required:
+        - booking
+      properties:
+        booking:
+          allOf:
+            - $ref: "#/components/schemas/Booking"
+          description: The booking, with status `CANCELLED`
+    changeBookingTimeRequest:
+      type: object
+      required:
+        - startTime
+        - endTime
+      properties:
+        startTime:
+          type: string
+          format: date-time
+          description: New start, with time zone offset; on a 15-minute boundary
+          example: 2027-02-03T09:30:00+11:00
+        endTime:
+          type: string
+          format: date-time
+          description: New end, with time zone offset; on a 15-minute boundary, same day as the start
+          example: 2027-02-03T11:00:00+11:00
+    changeBookingTimeResponse:
+      type: object
+      required:
+        - booking
+      properties:
+        booking:
+          allOf:
+            - $ref: "#/components/schemas/Booking"
+          description: The booking with its new times
+    checkInBookingResponse:
+      type: object
+      required:
+        - booking
+      properties:
+        booking:
+          allOf:
+            - $ref: "#/components/schemas/Booking"
+          description: The booking, with status `CHECKED_IN`
+    createBookingRequest:
+      type: object
+      required:
+        - roomId
+        - title
+        - startTime
+        - endTime
+        - attendeeCount
+      properties:
+        roomId:
+          type: string
+          pattern: ^R-[0-9]{4}$
+          description: The space to book
+          example: R-0217
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: What the booking is for, shown on the room's screen
+          example: Quarterly planning
+        startTime:
+          type: string
+          format: date-time
+          description: Start, with time zone offset; on a 15-minute boundary
+          example: 2027-02-03T09:00:00+11:00
+        endTime:
+          type: string
+          format: date-time
+          description: End, with time zone offset; on a 15-minute boundary, same day as the start
+          example: 2027-02-03T10:30:00+11:00
+        attendeeCount:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Number of people expected, including the organiser
+          example: 6
+    createBookingResponse:
+      type: object
+      required:
+        - booking
+      properties:
+        booking:
+          allOf:
+            - $ref: "#/components/schemas/Booking"
+          description: The new booking, with status `CONFIRMED`
+    getBookingResponse:
+      type: object
+      required:
+        - booking
+      properties:
+        booking:
+          allOf:
+            - $ref: "#/components/schemas/Booking"
+          description: The booking
+    listMyBookingsResponse:
+      type: object
+      required:
+        - items
+        - paging
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Booking"
+          maxItems: 100
+          description: The bookings on this page
+        paging:
+          allOf:
+            - $ref: "#/components/schemas/PageInfo"
+          description: Where this page sits in the full list
+    getRoomResponse:
+      type: object
+      required:
+        - room
+      properties:
+        room:
+          allOf:
+            - $ref: "#/components/schemas/Room"
+          description: The space
+    listRoomAvailabilityResponse:
+      type: object
+      required:
+        - roomId
+        - date
+        - timeZone
+        - freeSlots
+      properties:
+        roomId:
+          type: string
+          pattern: ^R-[0-9]{4}$
+          description: The space that was checked
+          example: R-0217
+        date:
+          type: string
+          format: date
+          description: The day that was checked
+          example: 2027-02-03
+        timeZone:
+          type: string
+          maxLength: 50
+          description: The office's time zone, as an IANA name
+          example: Australia/Sydney
+        freeSlots:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailabilitySlot"
+          description: Free periods within opening hours
+    listRoomsResponse:
+      type: object
+      required:
+        - items
+        - paging
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Room"
+          maxItems: 100
+          description: The spaces on this page
+        paging:
+          allOf:
+            - $ref: "#/components/schemas/PageInfo"
+          description: Where this page sits in the full list
+    AvailabilitySlot:
+      type: object
+      required:
+        - startTime
+        - endTime
+      properties:
+        startTime:
+          type: string
+          format: date-time
+          description: Start of the free period
+          example: 2027-02-03T08:00:00+11:00
+        endTime:
+          type: string
+          format: date-time
+          description: End of the free period
+          example: 2027-02-03T09:00:00+11:00
+  parameters:
+    X-Request-ID:
+      name: X-Request-ID
+      in: header
+      description: Correlation id chosen by the caller, new for every attempt. Echoed back in the response and in error bodies. Generated by the API when absent.
+      required: false
+      schema:
+        type: string
+        format: uuid
+    Idempotency-Key:
+      name: Idempotency-Key
+      in: header
+      description: Chosen by the caller for an operation that creates or changes data, and kept the same when the call is retried. A retry with the same key returns the first result instead of acting twice. Required on those operations.
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+    page:
+      name: page
+      in: query
+      description: Page number, starting at 1
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    pageSize:
+      name: pageSize
+      in: query
+      description: Number of items per page
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    "400":
+      description: "The request is malformed: unreadable JSON, wrong types, or a missing required header"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "401":
+      description: The access token or subscription key is missing, expired or invalid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "403":
+      description: The caller is signed in but may not perform this operation on this record
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "404":
+      description: The room or booking does not exist, or the caller may not see it
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "409":
+      description: The request conflicts with the current state, for example the room was booked by someone else first
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "422":
+      description: The request is well formed but breaks a business rule; see the operation's Validation Errors
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "429":
+      description: Too many requests; retry after the number of seconds in the Retry-After header
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    "500":
+      description: Something went wrong on Contoso's side; retry later with the same Idempotency-Key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Access token for the signed-in staff member, issued by Contoso's identity provider
+    subscriptionKey:
+      type: apiKey
+      in: header
+      name: Ocp-Apim-Subscription-Key
+      description: Gateway subscription key, one per calling application

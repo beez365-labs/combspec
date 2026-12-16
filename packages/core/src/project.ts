@@ -1,5 +1,7 @@
 import { diagnostic, sortDiagnostics, type Diagnostic } from "./diagnostics.js";
 import { DEFAULT_SETTINGS, layoutFolders, parseSettings, requiredFiles, SETTINGS_FILE, type Settings } from "./settings.js";
+import { checkReferences, readConventions, readEndpoint, readEnums, readSharedSchemas, type ApiModel, type Endpoint } from "./model.js";
+import { buildOpenApi, type Json } from "./openapi.js";
 import { checkEndpointStructure } from "./structure.js";
 
 /** One file of an API folder, as text. The caller reads it; core never touches disk. */
@@ -39,10 +41,34 @@ function normaliseScope(scope: string | undefined): string {
 
 /**
  * Validates an API folder given as a list of files.
- * Checks so far: settings (CS102, CS104), required files (CS100), tag folders (CS103)
- * and endpoint structure (CS101, CS110–CS113, CS120).
+ * Checks so far: settings (CS102, CS104), required files (CS100), tag folders (CS103),
+ * endpoint structure (CS101, CS110–CS113, CS120), tables and types (CS200–CS232),
+ * references (CS300) and sample JSON (CS400).
  */
 export function validateProject(files: readonly SourceFile[], options: ValidateOptions = {}): ValidationResult {
+  const { model: _model, ...result } = analyseProject(files, options);
+  return result;
+}
+
+export interface GenerateResult {
+  diagnostics: Diagnostic[];
+  settings: Settings;
+  /** The OpenAPI document, or absent when there are errors. Keys are in a stable order. */
+  document?: { [key: string]: Json };
+}
+
+/**
+ * Generates the OpenAPI document for a whole API. Errors stop it (docs/format-spec.md section 7);
+ * warnings do not. The output version comes from the settings (3.0.3 unless set to 3.1).
+ */
+export function generateProject(files: readonly SourceFile[], options: { settings?: Partial<Settings> } = {}): GenerateResult {
+  const { diagnostics, settings, model } = analyseProject(files, options);
+  const result: GenerateResult = { diagnostics, settings };
+  if (!diagnostics.some((d) => d.severity === "error") && model) result.document = buildOpenApi(model, settings.openapi);
+  return result;
+}
+
+function analyseProject(files: readonly SourceFile[], options: ValidateOptions): ValidationResult & { model?: ApiModel } {
   const normalised = files.map((f) => ({ path: normalisePath(f.path), text: f.text }));
   const paths = new Set(normalised.map((f) => f.path));
   const diagnostics: Diagnostic[] = [];
@@ -87,5 +113,35 @@ export function validateProject(files: readonly SourceFile[], options: ValidateO
     diagnostics.push(...checkEndpointStructure(f.path, f.text));
   }
 
-  return { diagnostics: sortDiagnostics(diagnostics), endpointFiles: endpoints.map((f) => f.path).sort(), settings };
+  // Read the shared files and the endpoints for tables, types and references.
+  const byPath = new Map(normalised.map((f) => [f.path, f.text]));
+  const conventionsPath = `${folders.shared}conventions.md`;
+  const shared = (name: string) => `${folders.shared}${name}`;
+  // A missing conventions file is already reported (CS100); don't report its sections too.
+  const conventions = readConventions(conventionsPath, byPath.get(conventionsPath) ?? "", byPath.has(conventionsPath) ? diagnostics : []);
+  const model: ApiModel = {
+    conventions,
+    schemas: byPath.has(shared("schemas.md")) ? readSharedSchemas(shared("schemas.md"), byPath.get(shared("schemas.md")) ?? "", diagnostics) : [],
+    errors: byPath.has(shared("errors.md")) ? readSharedSchemas(shared("errors.md"), byPath.get(shared("errors.md")) ?? "", diagnostics) : [],
+    enums: byPath.has(shared("enums.md")) ? readEnums(shared("enums.md"), byPath.get(shared("enums.md")) ?? "", diagnostics) : [],
+    endpoints: [],
+  };
+  // `endpoints` is already limited to the scope; generate passes none, so it reads the whole API.
+  const endpointDiagnostics: Diagnostic[] = [];
+  model.endpoints = endpoints.map((f): Endpoint => readEndpoint(f.path, f.text, endpointDiagnostics));
+  checkReferences(model, endpointDiagnostics);
+  diagnostics.push(...endpointDiagnostics);
+
+  return { diagnostics: sortDiagnostics(dedupe(diagnostics)), endpointFiles: endpoints.map((f) => f.path).sort(), settings, model };
+}
+
+/** Drops repeated diagnostics (same code, file, line and message), which overlapping checks can produce. */
+function dedupe(list: Diagnostic[]): Diagnostic[] {
+  const seen = new Set<string>();
+  return list.filter((d) => {
+    const key = `${d.code}|${d.file}|${d.line}|${d.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
