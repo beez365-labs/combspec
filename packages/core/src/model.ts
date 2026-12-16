@@ -44,6 +44,8 @@ export interface SecurityScheme {
   name: string;
   type: "http" | "apiKey";
   scheme?: string;
+  /** For http bearer: the token format, such as JWT, from a Scheme cell like `bearer JWT`. */
+  bearerFormat?: string;
   header?: string;
   description: string;
 }
@@ -313,7 +315,10 @@ export function readConventions(file: string, text: string, out: Diagnostic[]): 
       const type = row.Type?.value;
       if (!name) continue;
       if (type === "http") {
-        conv.security.push({ name, type: "http", scheme: isBlank(row.Scheme) ? "bearer" : (row.Scheme?.value ?? "bearer"), description: row.Description?.value ?? "" });
+        const [scheme = "bearer", ...format] = (isBlank(row.Scheme) ? "bearer" : (row.Scheme?.value ?? "bearer")).split(/\s+/);
+        const def: SecurityScheme = { name, type: "http", scheme, description: row.Description?.value ?? "" };
+        if (format.length > 0) def.bearerFormat = format.join(" ");
+        conv.security.push(def);
       } else if (type === "apiKey") {
         const header = r.required(row, "Header", `Security, "${name}"`);
         if (header) conv.security.push({ name, type: "apiKey", header, description: row.Description?.value ?? "" });
