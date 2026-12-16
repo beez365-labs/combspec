@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validate as validateOpenApi } from "@readme/openapi-parser";
-import { ENDPOINT_TEMPLATE, fillTemplate, generateProject, validateProject } from "@combspec/core";
+import { ENDPOINT_TEMPLATE, fillTemplate, generateProject, starterFiles, validateProject } from "@combspec/core";
 import { stringify } from "yaml";
 import { main } from "./cli.js";
 import { readProject } from "./readProject.js";
@@ -27,9 +27,9 @@ describe("The endpoint template", () => {
   });
 
   it("validates with no errors or warnings once the tag and operationId are filled in", async () => {
-    // Contoso's shared files stand in for the ones `combspec init` will create; no other endpoints.
-    const shared = (await readProject(contoso)).filter((f) => !f.path.startsWith("3-endpoints/"));
-    const endpoint = { path: "3-endpoints/rooms/getRoomNote.md", text: fillTemplate(ENDPOINT_TEMPLATE, { tag: "rooms", operationId: "getRoomNote" }) };
+    // The shared files `combspec init` writes, with no other endpoints.
+    const shared = starterFiles("Things API").filter((f) => !f.path.startsWith("3-endpoints/"));
+    const endpoint = { path: "3-endpoints/items/getRoomNote.md", text: fillTemplate(ENDPOINT_TEMPLATE, { tag: "items", operationId: "getRoomNote" }) };
     const { diagnostics, endpointFiles } = validateProject([...shared, endpoint]);
     expect(endpointFiles).toEqual([endpoint.path]);
     expect(diagnostics).toEqual([]);
@@ -132,11 +132,55 @@ describe("combspec command", () => {
     await expect(readFile(join(dir, "openapi.json"), "utf8")).rejects.toThrow();
   });
 
-  it("exits 2 for usage problems and unbuilt commands", async () => {
+  it("check passes on Contoso, and fails when a file is missing or edited", async () => {
+    expect(await main(["check", contoso])).toBe(0);
+    expect(out).toContain("are up to date");
+
+    const dir = join(await mkdtemp(join(tmpdir(), "combspec-")), "contoso");
+    await cp(contoso, dir, { recursive: true, filter: (src) => !src.endsWith("openapi.yaml") });
+    const json = join(dir, "openapi.json");
+    await writeFile(json, (await readFile(json, "utf8")).replace(/\n/g, "\r\n"));
+    expect(await main(["check", dir])).toBe(1);
+    expect(out).toContain("contoso/openapi.yaml is missing.");
+    expect(out).not.toContain("openapi.json is out of date"); // CRLF line endings still match
+    await writeFile(json, (await readFile(json, "utf8")).replace("Contoso Workspace Bookings API", "Edited"));
+    expect(await main(["check", dir])).toBe(1);
+    expect(out).toContain("contoso/openapi.json is out of date.");
+  });
+
+  it("init creates an API that validates and generates, and never writes into a folder with files", async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), "combspec-")), "orders-api");
+    expect(await main(["init", dir])).toBe(0);
+    expect(await readFile(join(dir, "2-shared/conventions.md"), "utf8")).toContain("| **Title** | `Orders API` |");
+    expect(await readFile(join(dir, "1-templates/endpoint-template.md"), "utf8")).toBe(ENDPOINT_TEMPLATE);
+    expect(await main(["validate", dir])).toBe(0);
+    expect(await main(["generate", dir])).toBe(0);
+    expect(await main(["check", dir])).toBe(0);
+    expect(await main(["init", dir])).toBe(2);
+    expect(out).toContain("already has files in it");
+  });
+
+  it("add creates an endpoint from the API's own template, once", async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), "combspec-")), "orders-api");
+    await main(["init", dir]);
+    const template = join(dir, "1-templates/endpoint-template.md");
+    await writeFile(template, (await readFile(template, "utf8")).replace("Who may call this operation", "Our own wording: who may call"));
+    expect(await main(["add", "orders/createOrder", join(dir, "3-endpoints")])).toBe(0);
+    const created = await readFile(join(dir, "3-endpoints/orders/createOrder.md"), "utf8");
+    expect(created).toMatch(/^# createOrder\n/);
+    expect(created).toContain("| **Tag** | `orders` |");
+    expect(created).toContain("Our own wording: who may call");
+    expect(out).toContain('The tag "orders" is not listed under Tags');
+    expect(await main(["add", "items/createOrder", dir])).toBe(2);
+    expect(out).toContain('"createOrder" is already used by 3-endpoints/orders/createOrder.md');
+    expect(await main(["add", "Orders/create-order", dir])).toBe(2);
+  });
+
+  it("exits 2 for usage problems", async () => {
     expect(await main([])).toBe(2);
     expect(await main(["validate", tmpdir()])).toBe(2);
-    expect(await main(["check", contoso])).toBe(2);
     expect(await main(["generate", contoso, "--openapi", "2.0"])).toBe(2);
     expect(await main(["frobnicate"])).toBe(2);
+    expect(await main(["init"])).toBe(2);
   });
 });
