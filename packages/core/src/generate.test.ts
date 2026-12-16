@@ -287,7 +287,8 @@ describe("table and type checks", () => {
   it("points at the line of the problem", () => {
     const text = createThing((t) => t.replace("| active | boolean |", "| active | bool |"));
     const line = text.split("\n").findIndex((l) => l.startsWith("| active | bool |")) + 1;
-    expect(codes((t) => t.replace("| active | boolean |", "| active | bool |"))).toEqual([`CS220:${line}`]);
+    // The sample's "active" is then not a known field (CS410); the type error is what points at the row.
+    expect(codes((t) => t.replace("| active | boolean |", "| active | bool |")).filter((c) => c.startsWith("CS220"))).toEqual([`CS220:${line}`]);
   });
 
   it("ignores tables inside comments", () => {
@@ -323,14 +324,14 @@ describe("what real-world specs write", () => {
   });
 
   it("reads only json blocks as samples", () => {
-    const r = run((t) => t.replace('```json\n{ "name": "Widget", "colour": "RED" }\n```', '```http\nPOST /things/1\n```'));
+    const r = run((t) => t.replace('```json\n{ "name": "Widget", "colour": "RED" }\n```', '```http\nPOST /things/1\n```\n\n```json\n{ "name": "Widget" }\n```'));
     expect(r.diagnostics).toEqual([]);
-    expect((r.document as Doc).paths["/things/{groupId}"].post.requestBody.content["application/json"].example).toBeUndefined();
+    expect((r.document as Doc).paths["/things/{groupId}"].post.requestBody.content["application/json"].example).toEqual({ name: "Widget" });
   });
 
   it("says to write None. when it finds a sentence instead of a table", () => {
     const r = run((t) => t.replace(/## Validation Errors\n\n\| Status[\s\S]*?\n\n## Sample Data/, "## Validation Errors\n\nNo business rules apply.\n\n## Sample Data"));
-    expect(r.diagnostics.map((d) => d.message)).toEqual([
+    expect(r.diagnostics.filter((d) => d.code === "CS200").map((d) => d.message)).toEqual([
       'Validation Errors needs a table with the columns Status | Code | Field | Message | Condition, or "None.". Found the text "No business rules apply.": if the section does not apply, write "None." instead.',
     ]);
   });
@@ -366,7 +367,8 @@ describe("what real-world specs write", () => {
 
 describe("Extends", () => {
   const BASE = "# Schemas\n\n#### Entity\n\n| Field | Type | Required | Constraints | Description | Example |\n| --- | --- | --- | --- | --- | --- |\n| createdAt | string | Y | format:date-time | Created | 2027-01-01T00:00:00Z |\n";
-  const run = (edit: (t: string) => string) => generateProject([...api(createThing(edit)), { path: "2-shared/schemas.md", text: BASE }]);
+  const withEntity = (t: string) => t.replace("- Colour\n", "- Colour\n- Entity\n").replace('"thingId": "T-1", "active": true', '"thingId": "T-1", "active": true, "createdAt": "2027-01-01T00:00:00Z"');
+  const run = (edit: (t: string) => string) => generateProject([...api(createThing((t) => edit(withEntity(t)))), { path: "2-shared/schemas.md", text: BASE }]);
 
   it("builds a schema on another with allOf, own fields after the base", () => {
     const r = run((t) => t.replace("#### Thing\n\n", "#### Thing\n\n**Extends:** `Entity`\n\n"));
@@ -377,14 +379,67 @@ describe("Extends", () => {
   });
 
   it("allows None. for a schema that adds nothing to its base", () => {
-    const r = run((t) => t.replace(/#### Thing\n\n[\s\S]*?\n\n### Shared References/, "#### Thing\n\n**Extends:** `Entity`\n\nNone.\n\n### Shared References"));
+    const r = run((t) =>
+      t
+        .replace(/#### Thing\n\n[\s\S]*?\n\n### Shared References/, "#### Thing\n\n**Extends:** `Entity`\n\nNone.\n\n### Shared References")
+        .replace('"thingId": "T-1", "active": true, ', ""),
+    );
     expect(r.diagnostics).toEqual([]);
     expect((r.document as Doc).components.schemas.Thing).toEqual({ allOf: [{ $ref: "#/components/schemas/Entity" }] });
   });
 
   it("reports a base that is missing or is an enum", () => {
-    const messages = (base: string) => run((t) => t.replace("#### Thing\n\n", `#### Thing\n\n**Extends:** \`${base}\`\n\n`)).diagnostics.map((d) => `${d.code} ${d.message}`);
+    const messages = (base: string) =>
+      run((t) => t.replace("#### Thing\n\n", `#### Thing\n\n**Extends:** \`${base}\`\n\n`))
+        .diagnostics.filter((d) => d.code === "CS300")
+        .map((d) => `${d.code} ${d.message}`);
     expect(messages("Gadget")).toEqual(['CS300 Schema Thing extends "Gadget", which is not defined as a schema here or in the shared files.']);
     expect(messages("Colour")).toEqual(['CS300 Schema Thing extends "Colour", which is an enum; a schema can only extend another schema.']);
   });
+});
+
+describe("checks across files and samples", () => {
+  const result = (edit: (t: string) => string, files: (f: SourceFile[]) => SourceFile[] = (f) => f) => validateProject(files(api(createThing(edit)))).diagnostics;
+  const has = (code: string, edit: (t: string) => string, files?: (f: SourceFile[]) => SourceFile[]) =>
+    expect(result(edit, files).map((d) => d.code)).toContain(code);
+  const second = (text: string): SourceFile => ({ path: "3-endpoints/things/copyThing.md", text });
+  const copy = (t: string) => t.replace(/createThing/g, "copyThing");
+
+  it("starts clean", () => expect(result((t) => t)).toEqual([]));
+  it("CS320 tag folder not listed", () => has("CS320", (t) => t, (f) => f.map((x) => (x.path.endsWith(".md") && x.path.includes("3-endpoints") ? { ...x, path: x.path.replace("things/", "widgets/") } : x))));
+  it("CS321 Tag row and folder differ", () => has("CS321", (t) => t.replace("| **Tag** | `things` |", "| **Tag** | `widgets` |")));
+  it("CS322 listed tag without a folder (warning)", () =>
+    expect(result((t) => t, (f) => f.map((x) => (x.path.endsWith("conventions.md") ? { ...x, text: x.text.replace("| things | Things |", "| things | Things |\n| empty | Nothing |") } : x)))).toEqual([
+      expect.objectContaining({ code: "CS322", severity: "warning" }),
+    ]));
+  it("CS330 same verb and URL twice", () => has("CS330", (t) => t, (f) => [...f, second(copy(createThing()).replace("| **URL** | `/things/{groupId}` |", "| **URL** | `/things/{otherId}` |").replace(/groupId/g, "otherId"))]));
+  it("CS331 same operationId twice", () => has("CS331", (t) => t, (f) => [...f, second(copy(createThing()).replace("| **OperationId** | `copyThing` |", "| **OperationId** | `createThing` |").replace("`/things/{groupId}`", "`/things/{groupId}/copy`"))]));
+  it("CS340 URL placeholder without a path parameter", () => has("CS340", (t) => t.replace("`/things/{groupId}`", "`/things/{groupId}/{itemId}`")));
+  it("CS341 optional path parameter", () => has("CS341", (t) => t.replace("| groupId | string | Y | format:uuid |", "| groupId | string | N | format:uuid |")));
+  it("CS350 body schema is not the Request Wrapper", () => has("CS350", (t) => t.replace("- schema: `createThingRequest`", "- schema: `Thing`")));
+  it("CS351 GET with a body", () => has("CS351", (t) => t.replace("| **Verb** | `POST` |", "| **Verb** | `GET` |")));
+  it("CS352 body but no Request Wrapper", () => has("CS352", (t) => t.replace(/### Request Wrapper\n\n#### createThingRequest\n\n[\s\S]*?\n\n### Response Wrapper/, "### Request Wrapper\n\nNone.\n\n### Response Wrapper")));
+  it("CS360 standard error not in the conventions", () => has("CS360", (t) => t.replace("- 404 Not Found", "- 404 Not Found\n- 418 Teapot")));
+  it("CS361 no success response", () => has("CS361", (t) => t.replace("| 201 | createThingResponse | The new thing |\n", "")));
+  it("CS370 local schema named like a shared one", () => has("CS370", (t) => t.replace("#### Thing\n", "#### ErrorDetail\n").replace("| thing | Thing |", "| thing | ErrorDetail |")));
+  it("CS371 local schema in two endpoints", () =>
+    has("CS371", (t) => t, (f) => [...f, second(copy(createThing()).replace("`/things/{groupId}`", "`/things/{groupId}/copy`"))]));
+  it("CS380 shared name used but not listed", () => has("CS380", (t) => t.replace("- Colour\n", "")));
+  it("CS381 listed but not used (warning)", () =>
+    expect(result((t) => t.replace("| colour | $ref:Colour | N | nullable |", "| colour | string | N | nullable |"))).toEqual([expect.objectContaining({ code: "CS381", severity: "warning" })]));
+  it("CS300 Shared References names something that does not exist", () => expect(result((t) => t.replace("- Colour\n", "- Colour\n- Widget\n"))).toEqual([expect.objectContaining({ code: "CS300" })]));
+  it("CS390 duplicated code", () => has("CS390", (t) => t.replace("| 422 | NAME_TAKEN | name |", "| 422 | NAME_TAKEN | name | Taken. | Always |\n| 422 | NAME_TAKEN | name |")));
+  it("CS391 field that is not in the request", () => has("CS391", (t) => t.replace("| 422 | NAME_TAKEN | name |", "| 422 | NAME_TAKEN | nmae |")));
+  it("CS391 accepts nested paths and parameters", () =>
+    expect(result((t) => t.replace("| 422 | NAME_TAKEN | name |", "| 422 | NAME_TAKEN | groupId |"))).toEqual([]));
+  it("CS401 sample missing", () => has("CS401", (t) => t.replace('```json\n{ "thing": { "thingId": "T-1", "active": true } }\n```', "None.")));
+  it("CS410 sample does not match its schema", () => {
+    const messages = result((t) => t.replace('{ "name": "Widget", "colour": "RED" }', '{ "colour": "GREEN", "extra": 1 }')).map((d) => `${d.code} ${d.message}`);
+    expect(messages).toEqual([
+      'CS410 Request Example does not match createThingRequest: Required field "name" is missing.',
+      'CS410 Request Example does not match createThingRequest: "colour" is "GREEN", which is not a value of Colour.',
+      'CS410 Request Example does not match createThingRequest: "extra" is not a field of createThingRequest.',
+    ]);
+  });
+  it("CS420 validation sample code not in the table", () => has("CS420", (t) => t.replace('[{ "code": "NAME_TAKEN" }]', '[{ "code": "OTHER" }]')));
 });

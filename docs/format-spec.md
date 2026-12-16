@@ -244,7 +244,7 @@ A schema heading with `None.` under it, instead of a table, is an object with no
 
 comment: an alternative is to prefix local names with the operationId automatically. Explicit unique names read better in the Markdown, so this draft makes clashes an error instead.
 
-**Shared References**: a bullet list naming every shared schema and enum this endpoint uses, starting with `ErrorResponse` and `ErrorDetail`. Every shared name used in a table must be listed (CS380), and every listed name must be used or be one of the two error schemas (CS381, a warning). This keeps the list honest for reviewers.
+**Shared References**: a bullet list naming every shared schema and enum this endpoint uses, starting with `ErrorResponse` and `ErrorDetail`. Every shared name used in a table must be listed (CS380), and every listed name must be used or be one of the two error schemas (CS381, a warning). For CS381 a name also counts as used when it is reached through another schema this endpoint uses or a base it extends, since authors often list what an endpoint depends on. This keeps the list honest for reviewers.
 
 ### 4.7 Validation Errors
 
@@ -252,7 +252,7 @@ Table `Status | Code | Field | Message | Condition`, or `None.`
 
 - Status is a 4xx code: usually `422`, but a duplicate is `409`, a missing parent `404`, an oversized upload `413`.
 - Code is SCREAMING_SNAKE_CASE and unique within the endpoint.
-- Field is a field path in the request (`startTime`, `attendees[0].email`) or `-` when the error is not about one field.
+- Field is a field path in the request (`startTime`, `attendees[0].email`, `items[].code`), a path, query or header parameter's name as written, or `-` when the error is not about one field (CS391).
 - Message is the exact text the caller receives.
 
 Rows are grouped by status. Each status becomes a response (`$ref` to the shared one) with its codes listed in the description and in an `x-validation-errors` extension, so client generators and docs can show which code goes with which status.
@@ -265,7 +265,7 @@ Each of the three subsections holds one fenced `json` code block, or `None.` Cod
 - **Success Response Example**: required when the first success response has a schema.
 - **Validation Error Example**: required when Validation Errors has rows. It must use the shared `ErrorResponse` shape with the status of the errors it shows, and its codes must appear in the Validation Errors table (CS420).
 
-Every example must be valid JSON (CS400) and must match its schema: required fields present, no unknown fields, types and enum values correct (CS410). They become `examples` on the request body and responses.
+Every example must be valid JSON (CS400) and must match its schema: required fields present, no unknown fields, types and enum values correct, `null` only where the field is nullable (CS410). Formats such as `date-time` and constraints such as `max` are not checked in samples. At most five problems are shown per sample. They become `examples` on the request body and responses.
 
 ## 5. Shared files
 
@@ -397,7 +397,7 @@ Errors stop `generate`. Warnings do not, unless `--strict`.
 | CS410 | error | Sample does not match its schema |
 | CS420 | error | Validation error sample uses a code not in the Validation Errors table |
 
-comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. Implemented so far: CS100–CS104, CS110–CS113, CS120, CS200–CS206, CS210, CS211, CS220, CS230–CS232, CS300 and CS400. Next: the cross-file checks (CS320–CS391) and the sample checks (CS401–CS420).
+comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. All codes in this table are implemented.
 
 ## 8. Decisions in this draft, for review
 

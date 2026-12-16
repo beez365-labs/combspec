@@ -4,7 +4,13 @@ import { validateProject } from "./project.js";
 import { parseSettings } from "./settings.js";
 
 /** The smallest conventions file that reads cleanly. */
-const CONVENTIONS = "# Conventions\n\n## API\n\n|  |  |\n| --- | --- |\n| **Title** | `Things API` |\n| **Version** | `1.0.0` |\n| **Base Path** | `/v1` |\n";
+const CONVENTIONS =
+  "# Conventions\n\n## API\n\n|  |  |\n| --- | --- |\n| **Title** | `Things API` |\n| **Version** | `1.0.0` |\n| **Base Path** | `/v1` |\n\n## Tags\n\n| Name | Description |\n| --- | --- |\n| things | Things |\n";
+
+/** The smallest errors file that reads cleanly. */
+const ERRORS = [ "ErrorResponse", "ErrorDetail" ]
+  .map((n) => `#### ${n}\n\n| Field | Type | Required | Constraints | Description | Example |\n| --- | --- | --- | --- | --- | --- |\n| code | string | Y |  | Code | X |\n`)
+  .join("\n");
 
 /** A minimal endpoint file with every template heading, each with content. */
 function endpoint(name = "getThing", replace: (text: string) => string = (t) => t): string {
@@ -157,7 +163,7 @@ describe("checkEndpointStructure", () => {
 
 const shared = [
   { path: "2-shared/conventions.md", text: CONVENTIONS },
-  { path: "2-shared/errors.md", text: "# Errors" },
+  { path: "2-shared/errors.md", text: ERRORS },
 ];
 
 describe("validateProject", () => {
@@ -207,7 +213,7 @@ describe("validateProject", () => {
     const { diagnostics, endpointFiles } = validateProject([
       { path: "combspec.json", text: '{ "layout": "plain" }' },
       { path: "shared/conventions.md", text: CONVENTIONS },
-      { path: "shared/errors.md", text: "# Errors" },
+      { path: "shared/errors.md", text: ERRORS },
       { path: "endpoints/things/getThing.md", text: endpoint() },
     ]);
     expect(diagnostics).toEqual([]);
