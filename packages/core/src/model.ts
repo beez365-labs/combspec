@@ -98,6 +98,30 @@ export interface Endpoint {
   requestExample?: unknown;
   successExample?: unknown;
   validationErrorExample?: unknown;
+  /** Lines for diagnostics: the General rows, section headings and sample blocks. 0 when absent. */
+  lines: EndpointLines;
+  /** What each Sample Data section holds: "none" for None., "json" for a json block, "other" for neither. */
+  samples: { request: SampleState; success: SampleState; validationError: SampleState };
+}
+
+export type SampleState = "none" | "json" | "other";
+
+export interface EndpointLines {
+  general: number;
+  tag: number;
+  operationId: number;
+  verb: number;
+  url: number;
+  pathParams: number;
+  body: number;
+  successes: number;
+  standardErrors: Record<string, number>;
+  requestWrapper: number;
+  sharedRefs: Record<string, number>;
+  validationErrors: number;
+  requestExample: number;
+  successExample: number;
+  validationErrorExample: number;
 }
 
 export interface ApiModel {
@@ -402,10 +426,29 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
     localSchemas: [],
     sharedRefs: [],
     validationErrors: [],
+    lines: {
+      general: 0,
+      tag: 0,
+      operationId: 0,
+      verb: 0,
+      url: 0,
+      pathParams: 0,
+      body: 0,
+      successes: 0,
+      standardErrors: {},
+      requestWrapper: 0,
+      sharedRefs: {},
+      validationErrors: 0,
+      requestExample: 0,
+      successExample: 0,
+      validationErrorExample: 0,
+    },
+    samples: { request: "none", success: "none", validationError: "none" },
   };
 
   const general = r.section(2, "General");
   if (general) {
+    ep.lines.general = general.heading.line;
     const kv = readKeyValues(file, general.body, "General", out);
     if (kv) {
       const keys = ["Tag", "OperationId", "Verb", "URL", "Summary", "Description"];
@@ -417,6 +460,10 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
       ep.url = kv.get("URL")?.value ?? "";
       ep.summary = kv.get("Summary")?.value ?? "";
       ep.description = kv.get("Description")?.value ?? "";
+      ep.lines.tag = kv.get("Tag")?.line ?? general.heading.line;
+      ep.lines.operationId = kv.get("OperationId")?.line ?? general.heading.line;
+      ep.lines.verb = kv.get("Verb")?.line ?? general.heading.line;
+      ep.lines.url = kv.get("URL")?.line ?? general.heading.line;
       const verb = kv.get("Verb");
       if (!isBlank(verb) && !(VERBS as readonly string[]).includes(ep.verb)) {
         r.error("CS231", verb?.line ?? 0, `General: Verb "${ep.verb}" must be one of ${VERBS.join(", ")}.`);
@@ -432,12 +479,15 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
   if (access !== undefined) ep.access = access;
 
   const request = r.section(2, "Request");
-  ep.pathParams = r.params(r.section(3, "Path Parameters", request?.heading)?.body, "Path Parameters");
+  const pathSection = r.section(3, "Path Parameters", request?.heading);
+  ep.lines.pathParams = pathSection?.heading.line ?? 0;
+  ep.pathParams = r.params(pathSection?.body, "Path Parameters");
   ep.queryParams = r.params(r.section(3, "Query Parameters", request?.heading)?.body, "Query Parameters");
   const securityHeaders = new Set((conventions?.security ?? []).map((s) => (s.type === "http" ? "authorization" : (s.header ?? "").toLowerCase())));
   ep.headers = r.params(r.section(3, "Headers", request?.heading)?.body, "Headers", securityHeaders);
 
   const body = r.section(3, "Body", request?.heading);
+  ep.lines.body = body?.heading.line ?? 0;
   if (body && !body.body.none && body.body.list.length > 0) {
     const items = new Map<string, { value: string; line: number }>();
     for (const item of body.body.list) {
@@ -461,6 +511,7 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
 
   const response = r.section(2, "Response");
   const successes = r.section(3, "Success Responses", response?.heading);
+  ep.lines.successes = successes?.heading.line ?? 0;
   if (successes && !successes.body.none) {
     const rows = readTable(file, successes.body, ["Status", "Schema", "Description"], "Success Responses", out) ?? [];
     for (const row of rows) {
@@ -476,7 +527,10 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
   if (standard && !standard.body.none) {
     for (const item of standard.body.list) {
       const m = /^(\d{3})\b/.exec(item.text);
-      if (m?.[1]) ep.standardErrors.push(m[1]);
+      if (m?.[1]) {
+        ep.standardErrors.push(m[1]);
+        ep.lines.standardErrors[m[1]] = item.line;
+      }
       else r.error("CS220", item.line, `Standard Error Responses: "${item.text}" does not start with a status code, for example "404 Not Found".`);
     }
   }
@@ -490,6 +544,7 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
   for (const [name, take] of holders) {
     const holder = r.md.find(3, name, contract?.heading);
     if (!holder) continue;
+    if (name === "Request Wrapper") ep.lines.requestWrapper = holder.line;
     const schemas = r.md.children(holder, 4);
     if (name !== "Endpoint-Local Schemas" && schemas.length > 1) {
       r.error("CS112", schemas[1]?.line ?? holder.line, `${name} holds one schema; move "${schemas[1]?.text ?? ""}" to Endpoint-Local Schemas.`);
@@ -497,9 +552,16 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
     for (const h of name === "Endpoint-Local Schemas" ? schemas : schemas.slice(0, 1)) take(h);
   }
   const refs = r.section(3, "Shared References", contract?.heading);
-  if (refs && !refs.body.none) ep.sharedRefs = refs.body.list.map((i) => i.text.replace(/^`|`$/g, "").trim());
+  if (refs && !refs.body.none) {
+    for (const item of refs.body.list) {
+      const name = item.text.replace(/^`|`$/g, "").trim();
+      ep.sharedRefs.push(name);
+      ep.lines.sharedRefs[name] = item.line;
+    }
+  }
 
   const errors = r.section(2, "Validation Errors");
+  ep.lines.validationErrors = errors?.heading.line ?? 0;
   if (errors && !errors.body.none) {
     const rows = readTable(file, errors.body, ["Status", "Code", "Field", "Message", "Condition"], "Validation Errors", out) ?? [];
     for (const row of rows) {
@@ -520,11 +582,25 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[], conv
   }
 
   const samples = r.section(2, "Sample Data");
-  const req = r.json(r.section(3, "Request Example", samples?.heading)?.body, "Request Example");
+  const sample = (name: string): { body?: Body; state: SampleState; line: number } => {
+    const s = r.section(3, name, samples?.heading);
+    if (!s) return { state: "none", line: 0 };
+    const block = s.body.code.find((c) => c.lang === "json" || c.lang === "");
+    const state: SampleState = s.body.none ? "none" : block ? "json" : "other";
+    return { body: s.body, state, line: block?.line ?? s.heading.line };
+  };
+  const reqS = sample("Request Example");
+  const okS = sample("Success Response Example");
+  const badS = sample("Validation Error Example");
+  ep.samples = { request: reqS.state, success: okS.state, validationError: badS.state };
+  ep.lines.requestExample = reqS.line;
+  ep.lines.successExample = okS.line;
+  ep.lines.validationErrorExample = badS.line;
+  const req = r.json(reqS.body, "Request Example");
   if (req !== undefined) ep.requestExample = req;
-  const ok = r.json(r.section(3, "Success Response Example", samples?.heading)?.body, "Success Response Example");
+  const ok = r.json(okS.body, "Success Response Example");
   if (ok !== undefined) ep.successExample = ok;
-  const bad = r.json(r.section(3, "Validation Error Example", samples?.heading)?.body, "Validation Error Example");
+  const bad = r.json(badS.body, "Validation Error Example");
   if (bad !== undefined) ep.validationErrorExample = bad;
 
   return ep;

@@ -1,5 +1,6 @@
 import { diagnostic, sortDiagnostics, type Diagnostic } from "./diagnostics.js";
 import { DEFAULT_SETTINGS, layoutFolders, parseSettings, requiredFiles, SETTINGS_FILE, type Settings } from "./settings.js";
+import { checkApi } from "./checks.js";
 import { checkReferences, readConventions, readEndpoint, readEnums, readSharedSchemas, type ApiModel, type Endpoint } from "./model.js";
 import { buildOpenApi, type Json } from "./openapi.js";
 import { checkEndpointStructure } from "./structure.js";
@@ -43,7 +44,7 @@ function normaliseScope(scope: string | undefined): string {
  * Validates an API folder given as a list of files.
  * Checks so far: settings (CS102, CS104), required files (CS100), tag folders (CS103),
  * endpoint structure (CS101, CS110–CS113, CS120), tables and types (CS200–CS232),
- * references (CS300) and sample JSON (CS400).
+ * references (CS300), the checks across files (CS320–CS391, checks.ts) and samples (CS400–CS420).
  */
 export function validateProject(files: readonly SourceFile[], options: ValidateOptions = {}): ValidationResult {
   const { model: _model, ...result } = analyseProject(files, options);
@@ -141,7 +142,16 @@ function analyseProject(files: readonly SourceFile[], options: ValidateOptions):
       if (d) d.message = `Required file "${shared("errors.md")}" is missing. Add it with the ErrorResponse and ErrorDetail schemas, or define both in ${shared("schemas.md")}.`;
     }
   }
+  // ErrorResponse and ErrorDetail are required (format-spec 5.2); report a missing one once.
+  const errorsFile = byPath.has(shared("errors.md")) ? shared("errors.md") : null;
+  if (errorsFile) {
+    const defined = new Set([...model.errors, ...model.schemas].map((s) => s.name));
+    for (const name of ["ErrorResponse", "ErrorDetail"]) {
+      if (!defined.has(name)) diagnostics.push(diagnostic("CS110", "error", errorsFile, 0, `Missing the "#### ${name}" schema. Every API defines ErrorResponse and ErrorDetail.`));
+    }
+  }
   checkReferences(model, endpointDiagnostics);
+  checkApi(model, folders, scope === "" || scope === folders.endpoints, endpointDiagnostics);
   diagnostics.push(...endpointDiagnostics);
 
   return { diagnostics: sortDiagnostics(dedupe(diagnostics)), endpointFiles: endpoints.map((f) => f.path).sort(), settings, model };

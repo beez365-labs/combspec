@@ -4,7 +4,7 @@
 
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document. Business analysts, product owners and developers review and sign off the Markdown; gateways, client code generators, docs and mock servers get the OpenAPI.
 
-> **Status: Stage 1 (being built).** All six commands work; the cross-file and sample checks are next. Not ready for use yet.
+> **Status: Stage 1 (built, preparing to publish).** All six commands and all the checks in the format spec work. Not published yet.
 
 ## Why Markdown
 
@@ -33,7 +33,7 @@ npx combspec validate
 npx combspec generate
 ```
 
-`validate` checks the layout, settings, sections, tables, types, references and sample JSON today. Still to come: tags against the conventions, duplicate operations, path parameters against the URL, Shared References, and samples against their schemas.
+`validate` checks the layout, settings, sections, tables and types; references across files; tags, duplicate operations and path parameters; Shared References; validation errors; and that every sample matches its schema. Every problem names the file and line.
 
 ## The format
 
