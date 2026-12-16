@@ -1,0 +1,74 @@
+name: Release
+
+# Runs when a version tag such as v0.1.0 is pushed. Publishes both packages to npm with
+# trusted publishing (no npm token: GitHub's OIDC identity is the credential, and npm adds
+# provenance), then creates the GitHub release with that version's endpoint template.
+# The first publish of each package is done by hand; see docs/releasing.md.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # trusted publishing to npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs a recent npm.
+      - run: npm install --global npm@latest
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run validate:examples
+
+      - name: Check the tag matches both packages and the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for p in packages/core packages/cli; do
+            actual=$(node -p "require('./$p/package.json').version")
+            if [ "$actual" != "$version" ]; then echo "::error::$p is $actual, the tag is $GITHUB_REF_NAME"; exit 1; fi
+          done
+          dep=$(node -p "require('./packages/cli/package.json').dependencies['@combspec/core']")
+          if [ "$dep" != "$version" ]; then echo "::error::combspec depends on @combspec/core $dep, the tag is $GITHUB_REF_NAME"; exit 1; fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then echo "::error::CHANGELOG.md has no '## [$version]' section"; exit 1; fi
+
+      # A version already on npm is skipped, so the first release (published by hand) and a
+      # re-run after a failed release step both work.
+      - name: Publish @combspec/core, then combspec
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for p in packages/core packages/cli; do
+            name=$(node -p "require('./$p/package.json').name")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on npm; skipping."
+            else
+              npm publish --workspace "$p" --access public
+            fi
+          done
+
+      - name: Create the GitHub release with the endpoint template
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          node packages/cli/dist/index.js template endpoint-template.md
+          awk -v v="## [$version]" 'index($0, v) == 1 {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" endpoint-template.md --title "Combspec $version" --notes-file notes.md

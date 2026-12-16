@@ -1,17 +1,43 @@
 {
   "name": "combspec",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Generate a validated OpenAPI document from Markdown endpoint files.",
   "license": "MIT",
+  "author": "BEEZ365",
+  "homepage": "https://github.com/beez365-labs/combspec#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beez365-labs/combspec.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/beez365-labs/combspec/issues"
+  },
+  "keywords": [
+    "openapi",
+    "markdown",
+    "api",
+    "contract",
+    "api-first",
+    "validation",
+    "generator"
+  ],
   "type": "module",
   "bin": {
     "combspec": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
-    "@combspec/core": "0.0.0",
+    "@combspec/core": "0.1.0",
     "yaml": "^2.9.1"
   },
   "scripts": {
