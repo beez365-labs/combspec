@@ -1,5 +1,7 @@
 # @combspec/core
 
+> **Alpha.** All commands and checks work, and we are still reviewing and testing. Expect changes to the format, the checks and the output before the beta. Issues are welcome on [GitHub](https://github.com/beez365-labs/combspec/issues).
+
 The engine of [Combspec](https://github.com/beez365-labs/combspec): it reads Markdown endpoint files, checks them, and builds the OpenAPI document. It runs in Node and in the browser, has no dependencies, and never reads files itself: you pass file contents in and get diagnostics and the document back.
 
 Most people want the command, [`combspec`](https://www.npmjs.com/package/combspec). Use this package to run Combspec inside your own tool or web page.
