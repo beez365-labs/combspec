@@ -2,7 +2,7 @@
 
 Combspec is built around the API design patterns below. Each row says what Combspec does about the pattern and links to the full explanation, with diagrams, in the article [API design patterns partners can rely on](https://beez365.com/articles/api-design-patterns/), or in [API-first design](https://beez365.com/articles/api-first-design/) for the contract itself.
 
-<!-- comment: the article is a draft on the website (beez365/beez365-website#97); these links work once it is published. If a heading changes there, update the anchors here. -->
+<!-- comment: if a heading changes in the articles, update the anchors here the same day. The website build fails when a heading this page links to disappears (src/content/tools/combspec.md, pinnedAnchors). -->
 
 ## Writing the contract
 
@@ -14,6 +14,7 @@ Combspec is built around the API design patterns below. Each row says what Combs
 | One owner per schema | A schema lives in one endpoint file, or in the shared files when it is truly shared | Duplicate names are errors; a shared schema with one user is a warning | 1–2 | [How the contract grew](https://beez365.com/articles/api-first-design/#how-the-contract-grew) |
 | Deferred operations | Known future operations are listed, not forgotten | Reads the deferred list and shows it in the report | 2 | [Trace every operation to a requirement](https://beez365.com/articles/api-design-patterns/#trace-every-operation-to-a-requirement) |
 | Requirement tracing | Every operation names the requirements it serves | Coverage report: requirements with no operation, operations with no requirement | 2 | [Trace every operation to a requirement](https://beez365.com/articles/api-design-patterns/#trace-every-operation-to-a-requirement) |
+| Fit the patterns to the API | A few patterns belong in every API from the first endpoint; the rest are added when the first operation needs them | No check: a design decision, written down in the conventions file. `init` starts with the ones every API needs (one error shape, a correlation id, an idempotency key, one paging standard) | – | [Fit the patterns to the API](https://beez365.com/articles/api-design-patterns/#fit-the-patterns-to-the-api) |
 
 ## Resources and operations
 
@@ -22,7 +23,7 @@ Combspec is built around the API design patterns below. Each row says what Combs
 | Nouns in paths, safe `GET` | URLs name things; `GET` never changes anything; actions are `POST` to a named sub-resource | Lint: verbs in paths, a `GET` with a body or a 202 | 2 | [Designing resources and operations](https://beez365.com/articles/api-design-patterns/#designing-resources-and-operations) |
 | One path-parameter style | Every path parameter uses the same case style | Lint: mixed styles | 2 | [Designing resources and operations](https://beez365.com/articles/api-design-patterns/#designing-resources-and-operations) |
 | Status codes | Each outcome has one status code, used the same way everywhere | Checks success and error statuses against the conventions | 1 | [Designing resources and operations](https://beez365.com/articles/api-design-patterns/#designing-resources-and-operations) |
-| Long-running work | `POST` returns 202 and a job id; `GET` on the job until it is done | Lint: a 202 must say how to check on the job | 2 | [Long-running work](https://beez365.com/articles/api-design-patterns/#long-running-work) |
+| Long-running work | `POST` returns 202 and a job id; the partner polls with `GET` until it is done, or gets an optional webhook notification | Lint: a 202 must say how to check on the job | 2 | [Long-running work](https://beez365.com/articles/api-design-patterns/#long-running-work) |
 | File uploads | Upload the content first, then link it to the record by id | Supports the pattern through shared schemas; no special check | 1 | [File uploads](https://beez365.com/articles/api-design-patterns/#file-uploads) |
 | Paging | One paging standard for every list, defined once | Paging parameters and envelope come from the conventions file and are reused | 1 | [Paging](https://beez365.com/articles/api-design-patterns/#paging) |
 | Reference data | Small code lists from one lookup operation, cached by callers | No special check | – | [Reference data](https://beez365.com/articles/api-design-patterns/#reference-data) |
