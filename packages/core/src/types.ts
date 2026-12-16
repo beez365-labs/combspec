@@ -32,6 +32,8 @@ export interface Constraints {
   max?: number;
   format?: string;
   pattern?: string;
+  /** Allowed values of a string, from `enum:A|B|C`. */
+  enum?: string[];
   default?: string;
   nullable?: boolean;
   readOnly?: boolean;
@@ -42,6 +44,11 @@ function tokens(value: string): string[] {
   const out: string[] = [];
   let rest = value.trim();
   while (rest !== "") {
+    if (rest.startsWith("pattern:") && !rest.startsWith("pattern:/")) {
+      // A pattern without slashes runs to the end of the cell, so it can hold commas.
+      out.push(rest.trim());
+      break;
+    }
     if (rest.startsWith("pattern:/")) {
       const close = lastSlashBeforeCommaOrEnd(rest);
       const end = close === -1 ? rest.length : close + 1;
@@ -79,10 +86,16 @@ export function parseConstraints(value: string): { constraints: Constraints; pro
       constraints.max = Number(m[2]);
     } else if ((m = /^format:([A-Za-z0-9-]+)$/.exec(token))) constraints.format = m[1] ?? "";
     else if ((m = /^pattern:\/(.+)\/$/.exec(token))) constraints.pattern = m[1] ?? "";
+    else if ((m = /^pattern:([^/].*)$/.exec(token))) constraints.pattern = (m[1] ?? "").trim();
+    else if ((m = /^enum:(.+)$/.exec(token))) {
+      const values = (m[1] ?? "").split("|").map((v) => v.trim());
+      if (values.some((v) => v === "")) problems.push(`"${token}" has an empty value. Write enum:A|B|C.`);
+      else constraints.enum = values;
+    }
     else if ((m = /^default:(.+)$/.exec(token))) constraints.default = (m[1] ?? "").trim();
     else if (token === "nullable") constraints.nullable = true;
     else if (token === "readOnly") constraints.readOnly = true;
-    else problems.push(`Unknown or malformed constraint "${token}". Use min:N, max:N, N..M, format:F, pattern:/regex/, default:V, nullable or readOnly.`);
+    else problems.push(`Unknown or malformed constraint "${token}". Use min:N, max:N, N..M, format:F, pattern:/regex/, enum:A|B|C, default:V, nullable or readOnly.`);
   }
   if (constraints.min !== undefined && constraints.max !== undefined && constraints.min > constraints.max) {
     problems.push(`The minimum ${constraints.min} is greater than the maximum ${constraints.max}.`);
@@ -106,6 +119,7 @@ export function constraintProblems(t: TypeRef, c: Constraints, where: "field" | 
   }
   if (c.format !== undefined && !isString) problems.push(`format applies to string only, not ${formatType(t)}.`);
   if (c.pattern !== undefined && !isString) problems.push(`pattern applies to string only, not ${formatType(t)}.`);
+  if (c.enum !== undefined && !isString) problems.push(`enum:… applies to string only, not ${formatType(t)}. For a shared list, use $ref:EnumName.`);
   if (c.default !== undefined && (t.array || t.kind === "schema")) problems.push(`default applies to plain types and enums only, not ${formatType(t)}.`);
   if (c.readOnly && where === "parameter") problems.push(`readOnly applies to schema fields, not parameters.`);
   return problems;

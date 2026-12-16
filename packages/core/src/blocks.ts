@@ -214,7 +214,9 @@ export type Row = Record<string, Cell>;
 export function readTable(file: string, body: Body, columns: readonly string[], what: string, out: Diagnostic[]): Row[] | null {
   const table = body.tables[0];
   if (!table) {
-    out.push(diagnostic("CS200", "error", file, body.line, `${what} needs a table with the columns ${columns.join(" | ")}, or "None.".`));
+    const found = body.text[0];
+    const hint = found ? ` Found the text "${found.text.length > 60 ? `${found.text.slice(0, 57)}...` : found.text}": if the section does not apply, write "None." instead.` : "";
+    out.push(diagnostic("CS200", "error", file, found?.line ?? body.line, `${what} needs a table with the columns ${columns.join(" | ")}, or "None.".${hint}`));
     return null;
   }
   if (table.header.length !== columns.length || table.header.some((h, i) => h !== columns[i])) {

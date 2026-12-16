@@ -300,3 +300,66 @@ describe("table and type checks", () => {
     expect(parseConstraints("10..1").problems).toHaveLength(1);
   });
 });
+
+describe("what real-world specs write", () => {
+  const run = (edit: (t: string) => string, files: (f: SourceFile[]) => SourceFile[] = (f) => f) => generateProject(files(api(createThing(edit))));
+  const codes = (r: ReturnType<typeof run>) => r.diagnostics.map((d) => `${d.code}:${d.severity}`);
+
+  it("accepts $ref:Name for a schema and a bare name for an enum", () => {
+    const r = run((t) => t.replace("| thing | Thing |", "| thing | $ref:Thing |").replace("| colour | $ref:Colour |", "| colour | Colour |"));
+    expect(r.diagnostics).toEqual([]);
+    expect((r.document as Doc).components.schemas.createThingResponse.properties.thing).toEqual({ allOf: [{ $ref: "#/components/schemas/Thing" }], description: "The thing" });
+  });
+
+  it("warns, but still generates, for enum values that are not SCREAMING_SNAKE_CASE", () => {
+    const r = run((t) => t, (f) => f.map((x) => (x.path.endsWith("enums.md") ? { ...x, text: x.text.replace("| BLUE |", "| LightBlue |") } : x)));
+    expect(codes(r)).toEqual(["CS206:warning"]);
+    expect(r.diagnostics[0]?.message).toContain("LIGHT_BLUE");
+    expect((r.document as Doc).components.schemas.Colour.enum).toEqual(["RED", "LightBlue"]);
+  });
+
+  it("does not check the type or constraints of a security header", () => {
+    expect(run((t) => t.replace("| Authorization | string | Y |  | Bearer token |", "| Authorization | text | Y | Bearer JWT | Bearer token |")).diagnostics).toEqual([]);
+  });
+
+  it("reads only json blocks as samples", () => {
+    const r = run((t) => t.replace('```json\n{ "name": "Widget", "colour": "RED" }\n```', '```http\nPOST /things/1\n```'));
+    expect(r.diagnostics).toEqual([]);
+    expect((r.document as Doc).paths["/things/{groupId}"].post.requestBody.content["application/json"].example).toBeUndefined();
+  });
+
+  it("says to write None. when it finds a sentence instead of a table", () => {
+    const r = run((t) => t.replace(/## Validation Errors\n\n\| Status[\s\S]*?\n\n## Sample Data/, "## Validation Errors\n\nNo business rules apply.\n\n## Sample Data"));
+    expect(r.diagnostics.map((d) => d.message)).toEqual([
+      'Validation Errors needs a table with the columns Status | Code | Field | Message | Condition, or "None.". Found the text "No business rules apply.": if the section does not apply, write "None." instead.',
+    ]);
+  });
+
+  it("reads None. under a schema heading as an object with no fields", () => {
+    const r = run((t) =>
+      t
+        .replace(/#### createThingResponse\n\n[\s\S]*?\n\n### Endpoint-Local Schemas/, "#### createThingResponse\n\nNone.\n\n### Endpoint-Local Schemas")
+        .replace('{ "thing": { "thingId": "T-1", "active": true } }', "{}"),
+    );
+    expect(r.diagnostics).toEqual([]);
+    expect((r.document as Doc).components.schemas.createThingResponse).toEqual({ type: "object", properties: {} });
+  });
+
+  it("accepts the error schemas in schemas.md when there is no errors.md", () => {
+    const r = run(
+      (t) => t,
+      (f) => [...f.filter((x) => !x.path.endsWith("errors.md")), { path: "2-shared/schemas.md", text: ERRORS.replace("# Errors", "# Schemas") }],
+    );
+    expect(r.diagnostics).toEqual([]);
+    const missing = generateProject(api().filter((x) => !x.path.endsWith("errors.md")));
+    expect(missing.diagnostics.map((d) => d.message)).toContain('Required file "2-shared/errors.md" is missing. Add it with the ErrorResponse and ErrorDetail schemas, or define both in 2-shared/schemas.md.');
+  });
+
+  it("accepts a pattern without slashes and an inline enum", () => {
+    const r = run((t) => t.replace("| name | string | Y | 1..50 |", "| name | string | Y | max:50, pattern:^[a-z]{1,3}$ |").replace("| thingId | string | Y | readOnly |", "| thingId | string | Y | enum:T-1\\|T-2, readOnly |"));
+    expect(r.diagnostics.map((d) => d.message)).toEqual([]);
+    const doc = r.document as Doc;
+    expect(doc.components.schemas.createThingRequest.properties.name).toMatchObject({ pattern: "^[a-z]{1,3}$", maxLength: 50 });
+    expect(doc.components.schemas.Thing.properties.thingId.enum).toEqual(["T-1", "T-2"]);
+  });
+});
