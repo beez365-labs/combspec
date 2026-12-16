@@ -17,6 +17,8 @@ export interface Field {
 
 export interface SchemaDef {
   name: string;
+  /** Schemas this one builds on, from an `**Extends:** Base` line: their fields come first (OpenAPI allOf). */
+  extends: { name: string; line: number }[];
   fields: Field[];
   file: string;
   line: number;
@@ -200,8 +202,13 @@ class Reader {
   schema(heading: Heading): SchemaDef {
     const body = this.md.body(heading);
     const what = `Schema ${heading.text}`;
-    const def: SchemaDef = { name: heading.text, fields: [], file: this.file, line: heading.line };
-    // "None." under a schema heading: an object with no fields, such as an empty response body.
+    const def: SchemaDef = { name: heading.text, extends: [], fields: [], file: this.file, line: heading.line };
+    for (const t of body.text) {
+      const m = /^\*\*Extends:\*\*\s*(.+)$/.exec(t.text) ?? /^Extends:\s*(.+)$/.exec(t.text);
+      if (!m?.[1]) continue;
+      for (const name of m[1].split(",").map((n) => n.replace(/`/g, "").trim()).filter((n) => n !== "")) def.extends.push({ name, line: t.line });
+    }
+    // "None." under a schema heading: an object with no fields of its own, such as an empty response body.
     if (body.none) return def;
     const rows = readTable(this.file, body, FIELD_COLUMNS, what, this.out);
     if (!rows) return def;
@@ -533,13 +540,29 @@ export function checkReferences(model: ApiModel, out: Diagnostic[]): void {
     }
   };
 
-  for (const s of [...model.schemas, ...model.errors]) for (const f of s.fields) check(s.file, f.line, f.type, sharedSchemas, `Schema ${s.name}, field "${f.name}"`);
+  const checkExtends = (s: SchemaDef, schemas: Set<string>) => {
+    for (const base of s.extends) {
+      if (base.name === s.name) out.push(diagnostic("CS300", "error", s.file, base.line, `Schema ${s.name} cannot extend itself.`));
+      else if (!schemas.has(base.name)) {
+        const why = enums.has(base.name) ? "is an enum; a schema can only extend another schema" : "is not defined as a schema here or in the shared files";
+        out.push(diagnostic("CS300", "error", s.file, base.line, `Schema ${s.name} extends "${base.name}", which ${why}.`));
+      }
+    }
+  };
+
+  for (const s of [...model.schemas, ...model.errors]) {
+    checkExtends(s, sharedSchemas);
+    for (const f of s.fields) check(s.file, f.line, f.type, sharedSchemas, `Schema ${s.name}, field "${f.name}"`);
+  }
   for (const p of [...model.conventions.standardHeaders, ...model.conventions.paging]) check(model.conventions.file, p.line, p.type, sharedSchemas, `Parameter "${p.name}"`);
 
   for (const ep of model.endpoints) {
     const own = [ep.requestWrapper, ep.responseWrapper, ...ep.localSchemas].filter((s): s is SchemaDef => s !== undefined);
     const visible = new Set([...sharedSchemas, ...own.map((s) => s.name)]);
-    for (const s of own) for (const f of s.fields) check(ep.file, f.line, f.type, visible, `Schema ${s.name}, field "${f.name}"`);
+    for (const s of own) {
+      checkExtends(s, visible);
+      for (const f of s.fields) check(ep.file, f.line, f.type, visible, `Schema ${s.name}, field "${f.name}"`);
+    }
     for (const p of [...ep.pathParams, ...ep.queryParams, ...ep.headers]) check(ep.file, p.line, p.type, visible, `Parameter "${p.name}"`);
     if (ep.body && !visible.has(ep.body.schema)) {
       out.push(diagnostic("CS300", "error", ep.file, ep.body.line, `Body: schema "${ep.body.schema}" is not defined. Add it under Request Wrapper.`));

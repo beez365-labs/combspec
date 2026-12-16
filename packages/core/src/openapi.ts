@@ -76,12 +76,16 @@ class Builder {
   }
 
   objectSchema(s: SchemaDef): Obj {
-    const out: Obj = { type: "object" };
-    put(out, "required", s.fields.filter((f) => f.required).map((f) => f.name));
+    const own: Obj = { type: "object" };
+    put(own, "required", s.fields.filter((f) => f.required).map((f) => f.name));
     const props: Obj = {};
     for (const f of s.fields) props[f.name] = this.field(f);
-    out.properties = props;
-    return out;
+    own.properties = props;
+    if (s.extends.length === 0) return own;
+    // Extends: the bases, then this schema's own fields when it has any.
+    const parts: Json[] = s.extends.map((b) => ref("schemas", b.name));
+    if (s.fields.length > 0) parts.push(own);
+    return { allOf: parts };
   }
 
   field(f: Field): Obj {
