@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
   checkSetting,
@@ -22,7 +23,8 @@ import {
 import { OUTPUT_FILES, serialise } from "./output.js";
 import { findApiRoot, readProject } from "./readProject.js";
 
-const VERSION = "0.0.0";
+/** The version from this package's package.json, so the tag, npm and --version always agree. */
+const VERSION = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 const HELP = `combspec ${VERSION}: generate OpenAPI from Markdown endpoint files
 

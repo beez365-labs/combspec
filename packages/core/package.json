@@ -1,8 +1,27 @@
 {
   "name": "@combspec/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Combspec engine: parse and validate Markdown endpoint files and generate OpenAPI. Runs in Node and in the browser.",
   "license": "MIT",
+  "author": "BEEZ365",
+  "homepage": "https://github.com/beez365-labs/combspec#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beez365-labs/combspec.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/beez365-labs/combspec/issues"
+  },
+  "keywords": [
+    "openapi",
+    "markdown",
+    "api",
+    "contract",
+    "api-first",
+    "validation",
+    "generator"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,8 +31,17 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json"
   }
