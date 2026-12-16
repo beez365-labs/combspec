@@ -1,7 +1,7 @@
-import { stat } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { checkSetting, formatDiagnostic, hasErrors, validateProject, type Layout, type Settings } from "@combspec/core";
+import { checkSetting, ENDPOINT_TEMPLATE, formatDiagnostic, hasErrors, validateProject, type Layout, type Settings } from "@combspec/core";
 import { findApiRoot, readProject } from "./readProject.js";
 
 const VERSION = "0.0.0";
@@ -14,6 +14,7 @@ Usage:
   combspec check [folder]             Fail if the committed OpenAPI is stale  (Stage 1, not built yet)
   combspec init <folder>              Create a new API folder                  (Stage 1, not built yet)
   combspec add <tag>/<operationId>    Create an endpoint file from the template (Stage 1, not built yet)
+  combspec template [file]            Print the endpoint template, or write it to a new file
 
 The folder defaults to the current one. It can be the API's root or any folder
 inside it: Combspec walks up to the root, reads the shared files there, and
@@ -76,6 +77,8 @@ export async function main(argv: string[]): Promise<number> {
   switch (command) {
     case "validate":
       return validate(target ?? ".", values.strict, overrides);
+    case "template":
+      return template(target);
     case "generate":
     case "check":
     case "init":
@@ -86,6 +89,23 @@ export async function main(argv: string[]): Promise<number> {
       process.stderr.write(`Unknown command "${command}".\n\n${HELP}`);
       return USAGE;
   }
+}
+
+/** Prints the built-in endpoint template, or writes it to a file that does not exist yet. */
+async function template(file: string | undefined): Promise<number> {
+  if (file === undefined) {
+    process.stdout.write(ENDPOINT_TEMPLATE);
+    return OK;
+  }
+  try {
+    await writeFile(file, ENDPOINT_TEMPLATE, { flag: "wx" });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    process.stderr.write(code === "EEXIST" ? `"${file}" already exists. Choose another name or delete it first.\n` : `Could not write "${file}": ${(err as Error).message}\n`);
+    return USAGE;
+  }
+  process.stdout.write(`Wrote the endpoint template to "${file}". Fill in {tag} and {operationId}, then rename the file to <operationId>.md.\n`);
+  return OK;
 }
 
 async function validate(folder: string, strict: boolean, overrides: Partial<Settings>): Promise<number> {

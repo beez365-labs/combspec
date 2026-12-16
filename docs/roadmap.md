@@ -1,6 +1,6 @@
 # Combspec roadmap
 
-Updated 15 December 2026 · Stage 0 done, Stage 1 next
+Updated 16 December 2026 · Stage 0 done, Stage 1 in progress
 
 ## What Combspec does
 
@@ -9,7 +9,7 @@ Combspec turns a folder of plain-Markdown endpoint files, one file per API opera
 ## Inputs and outputs
 
 **Inputs**
-- Endpoint files that follow the [API endpoint template](https://beez365.com/downloads/api-endpoint-template.md): fixed sections in a fixed order (General, Access Restrictions, Request, Response, Contract Schemas, Validation Errors, Sample Data).
+- Endpoint files that follow Combspec's endpoint template (`combspec template` prints it): fixed sections in a fixed order (General, Access Restrictions, Request, Response, Contract Schemas, Validation Errors, Sample Data).
 - A few shared files: conventions (security, headers, paging, tags), the shared error shape, shared enums and schemas.
 
 **Outputs**
@@ -24,7 +24,7 @@ Each stage moves on when it works and is used, not on a date.
 | Stage | What | Done when |
 | --- | --- | --- |
 | 0. Prepare | The file format written down (template v1), a Contoso sample API, the TypeScript scaffold. | Done: format spec and sample set in the repo |
-| 1. Command-line tool | The folder layout by convention: folder is the tag, file is the operationId, every schema has one owner (see [design patterns](design-patterns.md)). Commands: `init` (create a whole API folder), `add` (create an endpoint file from the API's own template), `generate` (files to OpenAPI), `validate` (structure, tables and references, on the API or any subfolder), `check` (fail if the committed OpenAPI is out of date). Clear errors with file and line. | Generates the Contoso API and a real API; used in real work |
+| 1. Command-line tool | The folder layout by convention: folder is the tag, file is the operationId, every schema has one owner (see [design patterns](design-patterns.md)). Commands: `init` (create a whole API folder), `add` (create an endpoint file from the API's own template), `template` (print the endpoint template or write it to a file; built), `generate` (files to OpenAPI), `validate` (structure, tables and references, on the API or any subfolder), `check` (fail if the committed OpenAPI is out of date). Clear errors with file and line. | Generates the Contoso API and a real API; used in real work |
 | 2. In the pipeline | A GitHub Action that runs `validate` and `check` on pull requests and posts a short summary. A bundled lint ruleset (see [design patterns](design-patterns.md)). Requirement coverage report and deferred-operations list. | Running on real repositories |
 | 3. Web page | Drop in a folder or zip, see the validation report and a readable preview of the API, download the OpenAPI. Runs in the browser; nothing is uploaded. | Live, with outside users |
 | 4. Later, only if there is demand | Compare two versions and flag breaking changes. Gateway-ready output checks. A mock server definition. Export the contract to Word or PDF for sign-off. Import an existing OpenAPI into Markdown files. A VS Code extension. An MCP server so AI assistants can draft endpoint files. | Decided per feature |
@@ -46,7 +46,7 @@ Each is a setting in an optional `combspec.json` at the API's root, with a comma
 ## Releases and documentation
 
 - **npm:** released as `combspec`, so it runs with `npx combspec` and nothing else to install. Releases are published from CI.
-- **GitHub releases:** one per version, with a changelog.
+- **GitHub releases:** one per version, with a changelog and that version's endpoint template attached (`endpoint-template.md`, the output of `combspec template`), so the template always matches the tool version it comes with.
 - **GitHub Marketplace:** the Action, from Stage 2.
 - **Documentation:** in this repo's `docs/` folder: roadmap, installation, example (Contoso walkthrough), commands, file format, design patterns, contributing, security policy.
 - **Disclaimer:** Combspec is provided as is, without warranty (see the [licence](../LICENSE)). Check the generated OpenAPI before you rely on it.

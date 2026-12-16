@@ -1,9 +1,9 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { validateProject } from "@combspec/core";
+import { ENDPOINT_TEMPLATE, fillTemplate, validateProject } from "@combspec/core";
 import { main } from "./cli.js";
 import { readProject } from "./readProject.js";
 
@@ -16,6 +16,28 @@ describe("Contoso sample set", () => {
     const { diagnostics, endpointFiles } = validateProject(files);
     expect(diagnostics).toEqual([]);
     expect(endpointFiles.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("The endpoint template", () => {
+  it("is the same as the Contoso API's copy", async () => {
+    expect(await readFile(join(contoso, "1-templates/endpoint-template.md"), "utf8")).toBe(ENDPOINT_TEMPLATE);
+  });
+
+  it("validates with no errors or warnings once the tag and operationId are filled in", async () => {
+    // Contoso's shared files stand in for the ones `combspec init` will create; no other endpoints.
+    const shared = (await readProject(contoso)).filter((f) => !f.path.startsWith("3-endpoints/"));
+    const endpoint = { path: "3-endpoints/rooms/getRoomNote.md", text: fillTemplate(ENDPOINT_TEMPLATE, { tag: "rooms", operationId: "getRoomNote" }) };
+    const { diagnostics, endpointFiles } = validateProject([...shared, endpoint]);
+    expect(endpointFiles).toEqual([endpoint.path]);
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("fills only its own placeholders", () => {
+    const filled = fillTemplate(ENDPOINT_TEMPLATE, { tag: "rooms", operationId: "getRoomNote" });
+    expect(filled).not.toMatch(/\{(tag|operationId)\}/);
+    expect(filled).toContain("`/rooms/{id}`");
+    expect(filled).toContain("#### getRoomNoteResponse");
   });
 });
 
@@ -59,6 +81,19 @@ describe("combspec command", () => {
     expect(await main(["--help"])).toBe(0);
     expect(out).not.toContain("--layout");
     expect(out).not.toContain("plain");
+  });
+
+  it("prints the template", async () => {
+    expect(await main(["template"])).toBe(0);
+    expect(out).toBe(ENDPOINT_TEMPLATE);
+  });
+
+  it("writes the template to a new file and never overwrites one", async () => {
+    const file = join(await mkdtemp(join(tmpdir(), "combspec-")), "getThing.md");
+    expect(await main(["template", file])).toBe(0);
+    expect(await readFile(file, "utf8")).toBe(ENDPOINT_TEMPLATE);
+    expect(await main(["template", file])).toBe(2);
+    expect(out).toContain("already exists");
   });
 
   it("exits 2 for usage problems and unbuilt commands", async () => {

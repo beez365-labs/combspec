@@ -2,7 +2,7 @@
 
 Status: draft for review · 15 December 2026
 
-This is the format Combspec reads. It is the [BEEZ365 API endpoint template](https://beez365.com/downloads/api-endpoint-template.md) written down precisely enough for a program to check, plus a few shared files the template refers to. Where this spec and the template disagree, fix one of them so they match: the template is what people copy, this spec is what the tool enforces.
+This is the format Combspec reads: the endpoint template written down precisely enough for a program to check, plus a few shared files the template refers to. The template is built into the tool (`combspec template` prints it; `combspec init` will copy it into a new API) and is the same as `examples/contoso/1-templates/endpoint-template.md`. Once its `{tag}` and `{operationId}` are filled in, it passes `combspec validate` with no errors or warnings; a test checks this on every change. Where this spec and the template disagree, fix one of them so they match: the template is what people copy, this spec is what the tool enforces.
 
 The complete worked example is `examples/contoso/`.
 
@@ -53,6 +53,8 @@ comment: `layout` is a third setting, under review and left out of this spec on 
 ## 2. General rules for all files
 
 **Headings.** Sections are found by their heading text and level. Heading text is compared exactly, after trimming spaces. Anything that is not a heading, table, list or code block the tool expects is treated as free text and ignored (so reviewers can add notes), except where a section says otherwise.
+
+**Comments.** HTML comments (`<!-- … -->`) are ignored everywhere, including in a section that holds `None.`, so a template can carry guidance that is hidden when the file is rendered. Do not put a heading or a table inside a comment.
 
 **"None."** A section that does not apply keeps its heading and contains the single line `None.` Deleting the heading is an error. A section is never empty.
 
