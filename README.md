@@ -4,7 +4,8 @@
 
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document. Business analysts, product owners and developers review and sign off the Markdown; gateways, client code generators, docs and mock servers get the OpenAPI.
 
-> **Status: 0.x.** All six commands and every check in the format spec work. While the version is 0.x the format and output may still change; see the [changelog](CHANGELOG.md).
+> [!IMPORTANT]
+> **Combspec is in alpha.** All six commands and every check in the format spec work, and we are reviewing and testing it further over the summer break. Expect changes to the format, the checks and the output before the beta. Please try it, and [open an issue](https://github.com/beez365-labs/combspec/issues/new/choose) for anything that surprises you. The [changelog](CHANGELOG.md) lists every change.
 
 ## Why Markdown
 

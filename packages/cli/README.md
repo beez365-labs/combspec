@@ -2,6 +2,8 @@
 
 **Write the API contract for people. Generate it for machines.**
 
+> **Alpha.** All commands and checks work, and we are still reviewing and testing. Expect changes to the format, the checks and the output before the beta. Issues are welcome on [GitHub](https://github.com/beez365-labs/combspec/issues).
+
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document (3.0.3, or 3.1). People review and sign off the Markdown; gateways, code generators, docs and mock servers get the OpenAPI.
 
 ```sh
