@@ -4,4 +4,8 @@ All notable changes to Combspec. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
-First release, an **alpha**, in preparation: the six commands (`init`, `add`, `validate`, `generate`, `check`, `template`), every check in the format spec, and OpenAPI 3.0.3 and 3.1 output.
+Nothing yet.
+
+## [0.1.0] - 2026-12-16
+
+First release, an **alpha**: the six commands (`init`, `add`, `validate`, `generate`, `check`, `template`), every check in the format spec, and OpenAPI 3.0.3 and 3.1 output.
