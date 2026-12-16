@@ -281,7 +281,7 @@ Every example must be valid JSON (CS400) and must match its schema: required fie
 
 **Security**: table `Name | Type | Scheme | In | Header | Description`.
 
-- `Type` is `http` (Scheme `bearer`, In and Header `-`) or `apiKey` (Scheme `-`, In `header`, Header the header name).
+- `Type` is `http` (Scheme `bearer`, In and Header `-`) or `apiKey` (Scheme `-`, In `header`, Header the header name). For a bearer token, the Scheme cell can also name the token's format, `bearer JWT`, which becomes `bearerFormat: JWT`.
 - `Name` is the security scheme's key in `components/securitySchemes`.
 - All schemes apply to every operation (`security` at the root) unless an endpoint's Headers table leaves one out, in which case the operation gets its own `security` list.
 

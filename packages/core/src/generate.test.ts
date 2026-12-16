@@ -247,6 +247,13 @@ describe("generateProject", () => {
     expect(doc.components.schemas.Thing.properties.active.example).toBe(true);
     expect(doc.components.schemas.ErrorDetail.properties.code.pattern).toBe("^[A-Z]{1,3}[A-Z0-9_]*$");
     expect(doc.components.parameters.page.schema).toEqual({ type: "integer", minimum: 1, default: 1 });
+    expect(doc.components.securitySchemes.bearerAuth).toEqual({ type: "http", scheme: "bearer", description: "Access token" });
+  });
+
+  it("reads the bearer token format from the Scheme cell", () => {
+    const files = api().map((f) => (f.path.endsWith("conventions.md") ? { ...f, text: f.text.replace("| bearerAuth | http | bearer |", "| bearerAuth | http | bearer JWT |") } : f));
+    const doc = generateProject(files).document as Doc;
+    expect(doc.components.securitySchemes.bearerAuth).toEqual({ type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Access token" });
   });
 
   it("writes OpenAPI 3.1 forms when asked", () => {

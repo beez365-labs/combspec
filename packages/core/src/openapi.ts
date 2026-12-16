@@ -269,6 +269,7 @@ class Builder {
     const securitySchemes: Obj = {};
     for (const s of conv.security) {
       const o: Obj = s.type === "http" ? { type: "http", scheme: s.scheme ?? "bearer" } : { type: "apiKey", in: "header", name: s.header ?? "" };
+      put(o, "bearerFormat", s.bearerFormat);
       put(o, "description", s.description);
       securitySchemes[s.name] = o;
     }
