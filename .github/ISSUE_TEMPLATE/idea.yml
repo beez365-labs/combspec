@@ -1,0 +1,18 @@
+name: Idea
+description: A problem Combspec could help with.
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: Combspec is deliberately small, so the answer will often be no, but every idea is read. Describe the problem first; the solution can come later.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help

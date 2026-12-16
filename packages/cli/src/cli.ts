@@ -46,7 +46,11 @@ Options:
   -v, --version Show the version
 
 Exit codes: 0 no errors, 1 errors found, 2 usage problem.
-Format: https://github.com/beez365-labs/combspec/blob/main/docs/format-spec.md
+Docs: https://github.com/beez365-labs/combspec/tree/main/docs
+
+Combspec is free and open source under the MIT licence. It is provided as is,
+without warranty of any kind. Use it at your own risk, and check its output
+before relying on it.
 `;
 
 /** Exit codes. */

@@ -4,7 +4,7 @@
 
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document. Business analysts, product owners and developers review and sign off the Markdown; gateways, client code generators, docs and mock servers get the OpenAPI.
 
-> **Status: Stage 1 (built, preparing to publish).** All six commands and all the checks in the format spec work. Not published yet.
+> **Status: 0.x.** All six commands and every check in the format spec work. While the version is 0.x the format and output may still change; see the [changelog](CHANGELOG.md).
 
 ## Why Markdown
 
@@ -23,7 +23,7 @@ A reviewer can read a table of fields, a list of validation errors and a sample 
 
 The folder can be the API's root or any folder inside it, such as one tag's folder.
 
-To start a new API:
+To start a new API (Node.js 20 or later):
 
 ```sh
 npx combspec init orders-api
@@ -35,22 +35,24 @@ npx combspec generate
 
 `validate` checks the layout, settings, sections, tables and types; references across files; tags, duplicate operations and path parameters; Shared References; validation errors; and that every sample matches its schema. Every problem names the file and line.
 
+## Documentation
+
+- [Installation](docs/installation.md): `npx`, a project dependency, CI
+- [A worked example](docs/example.md): from an empty folder to OpenAPI
+- [Commands](docs/commands.md): every command and option
+- [Format spec](docs/format-spec.md): the rules, and how each part maps to OpenAPI
+- [Design patterns](docs/design-patterns.md): the API design patterns Combspec is built around
+- [Roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md)
+
 ## The format
 
 Each endpoint file follows Combspec's endpoint template (`combspec template` prints it; [the Contoso API's copy](examples/contoso/1-templates/endpoint-template.md) is the same): fixed sections in a fixed order (General, Access Restrictions, Request, Response, Contract Schemas, Validation Errors, Sample Data). The full rules, and how each part maps to OpenAPI, are in [docs/format-spec.md](docs/format-spec.md).
 
 See [examples/contoso](examples/contoso) for a complete sample API.
 
-The API design patterns Combspec is built around, and what it checks for each, are in [docs/design-patterns.md](docs/design-patterns.md). The [roadmap](docs/roadmap.md) says what comes next.
+## Contributing
 
-## Developing
-
-```sh
-npm install
-npm run build
-npm test
-npm run validate:examples
-```
+Issues are welcome: bugs and ideas. Pull requests come from the maintainers for now; forks are welcome and you can change your copy as you like. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 The engine (`packages/core`) runs in Node and in the browser, so the same code powers the command line, CI and the web page. It never reads files itself.
 
@@ -58,6 +60,18 @@ The engine (`packages/core`) runs in Node and in the browser, so the same code p
 
 Combspec is deliberately small. It does one job: Markdown contract in, OpenAPI out, with clear errors. Feature requests are welcome, but the answer will often be no.
 
-## Licence
+## Licence and disclaimer
 
-MIT. Made by [BEEZ365](https://beez365.com).
+[MIT](LICENSE). Combspec is free and open source. It is provided as is, without warranty of any kind. Use it at your own risk, and check its output before relying on it. See the [disclaimer](docs/disclaimer.md).
+
+---
+
+<p align="center">
+  <sub>Made by</sub><br>
+  <a href="https://www.beez365.com/tools/combspec/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=combspec">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/beez365-labs/combspec/main/.github/assets/beez365-wordmark-reversed.svg">
+      <img alt="BEEZ365" src="https://raw.githubusercontent.com/beez365-labs/combspec/main/.github/assets/beez365-wordmark-colour.svg" width="140">
+    </picture>
+  </a>
+</p>

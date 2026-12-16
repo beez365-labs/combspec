@@ -1,0 +1,39 @@
+name: Bug report
+description: Something Combspec does that it shouldn't, or doesn't do that it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please use made-up names in anything you paste (the fictional Contoso company is a good default). Never paste a real organisation's API or any secrets.
+  - type: input
+    id: version
+    attributes:
+      label: Combspec version
+      description: The output of `combspec --version`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command you ran
+      placeholder: combspec validate api
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: markdown
+    attributes:
+      label: The smallest Markdown that shows it
+      description: One endpoint file, and the shared files if they matter.
+      render: markdown
+  - type: textarea
+    id: output
+    attributes:
+      label: Combspec's output
+      render: text

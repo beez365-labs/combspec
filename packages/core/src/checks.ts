@@ -55,7 +55,7 @@ export function checkApi(model: ApiModel, folders: LayoutFolders, wholeApi: bool
   for (const ep of model.endpoints) {
     const folder = ep.file.slice(folders.endpoints.length).split("/")[0] ?? "";
     folderTags.add(folder);
-    if (!tags.has(folder)) err("CS320", ep.file, 0, `The tag folder "${folder}" is not listed under Tags in ${conv.file}. Add it there with a description.`);
+    if (!tags.has(folder)) err("CS320", ep.file, ep.lines.tag, `The tag folder "${folder}" is not listed under Tags in ${conv.file}. Add it there with a description.`);
     if (ep.tag && ep.tag !== folder) err("CS321", ep.file, ep.lines.tag, `Tag "${ep.tag}" does not match the folder "${folder}" this file is in. Change the Tag row or move the file.`);
   }
   if (wholeApi) {
