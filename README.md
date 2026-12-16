@@ -4,18 +4,18 @@
 
 Combspec turns a folder of plain-Markdown endpoint files, one file per API operation, into a validated OpenAPI document. Business analysts, product owners and developers review and sign off the Markdown; gateways, client code generators, docs and mock servers get the OpenAPI.
 
-> **Status: Stage 1 (being built).** `validate` and `generate` work on the Contoso sample API; `check`, `init` and `add` and the remaining checks are next. Not ready for use yet.
+> **Status: Stage 1 (being built).** All six commands work; the cross-file and sample checks are next. Not ready for use yet.
 
 ## Why Markdown
 
 A reviewer can read a table of fields, a list of validation errors and a sample request without knowing OpenAPI. Pull-request diffs on Markdown are readable. The OpenAPI is generated, so it never drifts from what was agreed.
 
-## What it does (Stage 1 target)
+## What it does
 
 | Command | What it does |
 | --- | --- |
 | `combspec init <folder>` | Creates a new API folder: template, shared files and a sample endpoint |
-| `combspec add <tag>/<operationId>` | Creates an endpoint file from the API's own template |
+| `combspec add <tag>/<operationId>` | Creates an endpoint file from the API's own template, in the tag's folder |
 | `combspec validate [folder]` | Checks structure and references; reports file, line and what to fix |
 | `combspec generate [folder]` | Writes `openapi.yaml` and `openapi.json` (OpenAPI 3.0.3 by default, 3.1 with `--openapi 3.1`) |
 | `combspec check [folder]` | Fails if the committed OpenAPI is out of date (for CI) |
@@ -23,7 +23,17 @@ A reviewer can read a table of fields, a list of validation errors and a sample 
 
 The folder can be the API's root or any folder inside it, such as one tag's folder.
 
-Today `validate` checks the layout, settings, sections, tables, types, references and sample JSON; `generate` writes the OpenAPI; and `template` gives you the endpoint template. `check`, `init`, `add` and the cross-file and sample checks are being built.
+To start a new API:
+
+```sh
+npx combspec init orders-api
+cd orders-api
+npx combspec add orders/createOrder
+npx combspec validate
+npx combspec generate
+```
+
+`validate` checks the layout, settings, sections, tables, types, references and sample JSON today. Still to come: tags against the conventions, duplicate operations, path parameters against the URL, Shared References, and samples against their schemas.
 
 ## The format
 

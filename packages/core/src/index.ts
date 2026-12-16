@@ -22,3 +22,4 @@ export {
 } from "./settings.js";
 export { ENDPOINT_TEMPLATE, fillTemplate } from "./endpointTemplate.js";
 export { ENDPOINT_SECTIONS } from "./template.js";
+export { STARTER_ENDPOINT, starterFiles } from "./starter.js";
