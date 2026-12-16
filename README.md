@@ -19,14 +19,15 @@ A reviewer can read a table of fields, a list of validation errors and a sample 
 | `combspec validate [folder]` | Checks structure and references; reports file, line and what to fix |
 | `combspec generate [folder]` | Writes `openapi.yaml` and `openapi.json` (OpenAPI 3.0.3 by default, 3.1 with `--openapi 3.1`) |
 | `combspec check [folder]` | Fails if the committed OpenAPI is out of date (for CI) |
+| `combspec template [file]` | Prints the endpoint template, or writes it to a new file (works today) |
 
 The folder can be the API's root or any folder inside it, such as one tag's folder.
 
-Today `validate` checks the folder layout, the settings file and each endpoint file's sections. The rest is being built.
+Today `validate` checks the folder layout, the settings file and each endpoint file's sections, and `template` gives you the endpoint template. The rest is being built.
 
 ## The format
 
-Each endpoint file follows the [BEEZ365 API endpoint template](https://beez365.com/downloads/api-endpoint-template.md): fixed sections in a fixed order (General, Access Restrictions, Request, Response, Contract Schemas, Validation Errors, Sample Data). The full rules, and how each part maps to OpenAPI, are in [docs/format-spec.md](docs/format-spec.md).
+Each endpoint file follows Combspec's endpoint template (`combspec template` prints it; [the Contoso API's copy](examples/contoso/1-templates/endpoint-template.md) is the same): fixed sections in a fixed order (General, Access Restrictions, Request, Response, Contract Schemas, Validation Errors, Sample Data). The full rules, and how each part maps to OpenAPI, are in [docs/format-spec.md](docs/format-spec.md).
 
 See [examples/contoso](examples/contoso) for a complete sample API.
 
