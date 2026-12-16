@@ -165,8 +165,11 @@ class Reader {
     return constraints;
   }
 
-  /** Reads a parameter table; "None." gives an empty list. */
-  params(body: Body | undefined, what: string): Param[] {
+  /**
+   * Reads a parameter table; "None." gives an empty list. Rows named in `lenient` (security headers,
+   * which become security schemes rather than parameters) only need a name.
+   */
+  params(body: Body | undefined, what: string, lenient: ReadonlySet<string> = new Set()): Param[] {
     if (!body || body.none) return [];
     const rows = readTable(this.file, body, PARAM_COLUMNS, what, this.out);
     if (!rows) return [];
@@ -175,6 +178,12 @@ class Reader {
     for (const row of rows) {
       const name = this.required(row, "Name", what);
       const label = `${what}, "${name ?? "?"}"`;
+      if (name && lenient.has(name.toLowerCase())) {
+        if (seen.has(name)) this.error("CS205", row.Name?.line ?? 0, `${what}: "${name}" is listed twice.`);
+        seen.add(name);
+        out.push({ name, type: { kind: "plain", name: "string", array: false }, required: row.Required?.value !== "N", constraints: {}, description: row.Description?.value ?? "", line: row.Name?.line ?? 0 });
+        continue;
+      }
       const t = this.type(row.Type, label);
       const required = this.yesNo(row.Required, label);
       const constraints = this.constraints(row.Constraints, t, "parameter", label);
@@ -192,6 +201,8 @@ class Reader {
     const body = this.md.body(heading);
     const what = `Schema ${heading.text}`;
     const def: SchemaDef = { name: heading.text, fields: [], file: this.file, line: heading.line };
+    // "None." under a schema heading: an object with no fields, such as an empty response body.
+    if (body.none) return def;
     const rows = readTable(this.file, body, FIELD_COLUMNS, what, this.out);
     if (!rows) return def;
     const seen = new Set<string>();
@@ -216,10 +227,13 @@ class Reader {
     return def;
   }
 
-  /** One fenced json block, or undefined for "None."; reports invalid JSON (CS400). */
+  /**
+   * The section's fenced json block, or undefined for "None.". Reports invalid JSON (CS400).
+   * Blocks in other languages (http, text) are illustrations and are not read.
+   */
   json(body: Body | undefined, what: string): unknown {
     if (!body || body.none) return undefined;
-    const block = body.code[0];
+    const block = body.code.find((c) => c.lang === "json" || c.lang === "");
     if (!block) return undefined;
     try {
       return JSON.parse(block.text) as unknown;
@@ -326,6 +340,15 @@ export function readSharedSchemas(file: string, text: string, out: Diagnostic[])
   return r.md.headings.filter((h) => h.level === 4).map((h) => r.schema(h));
 }
 
+/** "FailedAccessAttempt" or "failed access" becomes "FAILED_ACCESS_ATTEMPT" / "FAILED_ACCESS". */
+function screamingSnake(value: string): string {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
 /** Reads `2-shared/enums.md`. */
 export function readEnums(file: string, text: string, out: Diagnostic[]): EnumDef[] {
   const r = new Reader(file, text, out);
@@ -336,7 +359,10 @@ export function readEnums(file: string, text: string, out: Diagnostic[]): EnumDe
     for (const row of rows) {
       const value = r.required(row, "Value", `Enum ${h.text}`);
       if (value && !/^[A-Z][A-Z0-9_]*$/.test(value)) {
-        r.error("CS204", row.Value?.line ?? 0, `Enum ${h.text}: "${value}" must be SCREAMING_SNAKE_CASE, for example ${value.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}.`);
+        // A warning: existing systems often fix their values, and OpenAPI accepts any string.
+        out.push(
+          diagnostic("CS206", "warning", file, row.Value?.line ?? 0, `Enum ${h.text}: "${value}" is not SCREAMING_SNAKE_CASE (for example ${screamingSnake(value)}). Keep it if an existing system uses this value.`),
+        );
       }
       if (value) def.values.push({ value, description: row.Description?.value ?? "" });
     }
@@ -346,7 +372,7 @@ export function readEnums(file: string, text: string, out: Diagnostic[]): EnumDe
 }
 
 /** Reads one endpoint file. Its structure is checked separately (structure.ts). */
-export function readEndpoint(file: string, text: string, out: Diagnostic[]): Endpoint {
+export function readEndpoint(file: string, text: string, out: Diagnostic[], conventions?: Conventions): Endpoint {
   const r = new Reader(file, text, out);
   const ep: Endpoint = {
     file,
@@ -396,7 +422,8 @@ export function readEndpoint(file: string, text: string, out: Diagnostic[]): End
   const request = r.section(2, "Request");
   ep.pathParams = r.params(r.section(3, "Path Parameters", request?.heading)?.body, "Path Parameters");
   ep.queryParams = r.params(r.section(3, "Query Parameters", request?.heading)?.body, "Query Parameters");
-  ep.headers = r.params(r.section(3, "Headers", request?.heading)?.body, "Headers");
+  const securityHeaders = new Set((conventions?.security ?? []).map((s) => (s.type === "http" ? "authorization" : (s.header ?? "").toLowerCase())));
+  ep.headers = r.params(r.section(3, "Headers", request?.heading)?.body, "Headers", securityHeaders);
 
   const body = r.section(3, "Body", request?.heading);
   if (body && !body.body.none && body.body.list.length > 0) {
@@ -499,13 +526,10 @@ export function checkReferences(model: ApiModel, out: Diagnostic[]): void {
   const sharedSchemas = new Set([...model.schemas, ...model.errors].map((s) => s.name));
   const enums = new Set(model.enums.map((e) => e.name));
 
+  // Schemas and enums share one set of names, so SchemaName and $ref:Name can point at either.
   const check = (file: string, line: number, t: TypeRef, schemas: Set<string>, what: string) => {
-    if (t.kind === "schema" && !schemas.has(t.name)) {
-      const hint = enums.has(t.name) ? ` "${t.name}" is an enum: write $ref:${t.name}.` : "";
-      out.push(diagnostic("CS300", "error", file, line, `${what}: schema "${t.name}" is not defined here or in the shared files.${hint}`));
-    }
-    if (t.kind === "enum" && !enums.has(t.name)) {
-      out.push(diagnostic("CS300", "error", file, line, `${what}: enum "${t.name}" is not defined in the shared enums file.`));
+    if (t.kind !== "plain" && !schemas.has(t.name) && !enums.has(t.name)) {
+      out.push(diagnostic("CS300", "error", file, line, `${what}: "${t.name}" is not defined as a schema here or in the shared files, or as a shared enum.`));
     }
   };
 

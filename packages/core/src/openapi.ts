@@ -42,6 +42,7 @@ class Builder {
       if (t.kind === "plain") {
         put(base, "format", c.format);
         put(base, "pattern", c.pattern);
+        put(base, "enum", c.enum);
         if (t.name === "string") {
           put(base, "minLength", c.min);
           put(base, "maxLength", c.max);

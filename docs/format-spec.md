@@ -68,7 +68,7 @@ comment: `layout` is a third setting, under review and left out of this spec on 
 | --- | --- | --- |
 | operationId, field names, parameter names | camelCase | `createBooking`, `roomId` |
 | Schema names, enum names | PascalCase | `BookingStatus` |
-| Enum values | SCREAMING_SNAKE_CASE | `CHECKED_IN` |
+| Enum values | SCREAMING_SNAKE_CASE (otherwise a warning, CS206) | `CHECKED_IN` |
 | Validation error codes | SCREAMING_SNAKE_CASE | `START_IN_PAST` |
 | Header names | As sent on the wire | `X-Request-ID` |
 
@@ -81,6 +81,8 @@ The `Type` column in parameter and field tables takes one of:
 | `string`, `integer`, `number`, `boolean` | Plain types | same `type` |
 | `SchemaName` | A schema: endpoint-local, or shared from `2-shared/schemas.md` / `2-shared/errors.md`. PascalCase, so a lower-case word that is not a plain type is reported as an unknown type (CS220) | `$ref: '#/components/schemas/SchemaName'` |
 | `$ref:EnumName` | An enum from `2-shared/enums.md` | `$ref: '#/components/schemas/EnumName'` |
+
+Schemas and enums share one set of names, so `SchemaName` and `$ref:Name` may point at either; `$ref:` for enums and the bare name for schemas is the recommended style. A name that is neither is an error (CS300).
 | `T[]` | An array of any of the above, for example `string[]`, `Room[]`, `$ref:RoomType[]` | `type: array`, `items:` T |
 
 Field names in schema tables may not contain dots; nest with a schema instead.
@@ -95,7 +97,8 @@ The `Constraints` column is a comma-separated list of tokens, or empty:
 | `max:N` | as above | `maxLength` / `maximum` / `maxItems` |
 | `N..M` | as above, shorthand for `min:N, max:M` | as above |
 | `format:F` | string (`date`, `date-time`, `uuid`, `email`, `uri`, …) | `format` |
-| `pattern:/regex/` | string | `pattern` |
+| `pattern:/regex/` | string. Without slashes (`pattern:^\d{11}$`) it must be the last token, since it runs to the end of the cell | `pattern` |
+| `enum:A\|B\|C` | string: a short list of allowed values used by one field (escape `\|` inside a table). For a list used in more than one place, use `$ref:EnumName` | `enum` |
 | `default:V` | any plain type | `default` |
 | `nullable` | any | 3.0: `nullable: true` · 3.1: type list with `null` |
 | `readOnly` | fields | `readOnly: true` |
@@ -195,7 +198,7 @@ Free text, required (`None.` is allowed but should be rare). Appended to the ope
 - Every `{name}` in the URL must have exactly one path parameter row, and every path parameter row must appear in the URL (CS340). Path parameters must be Required `Y`.
 - Query parameter types are plain types, `$ref:Enum`, or arrays of those (sent as repeated parameters, `explode: true`).
 
-**Headers**: same columns. Each row is matched against `2-shared/conventions.md`:
+**Headers**: same columns. Each row is matched against `2-shared/conventions.md`. A security header needs only its name: its Type and Constraints are not checked, since it becomes a security requirement rather than a parameter.
 
 - A header named as a security scheme (for example `Authorization`, `Ocp-Apim-Subscription-Key`) becomes a security requirement on the operation, not a parameter.
 - A header listed under Standard Headers becomes a `$ref` to the shared parameter. Its Required value in the endpoint wins (for example `Idempotency-Key` is required on writes only).
@@ -223,6 +226,8 @@ The schema must be the Request Wrapper (CS350). `GET` and `DELETE` must have `No
 
 `Field | Type | Required | Constraints | Description | Example`
 
+A schema heading with `None.` under it, instead of a table, is an object with no fields, for example a response with an empty body.
+
 **Endpoint-Local Schemas**: zero or more `####` headings, each with the same table, or `None.` Local schema names must not clash with shared names (CS370) or with local names in other endpoints (CS371); they all land in one `components/schemas`.
 
 comment: an alternative is to prefix local names with the operationId automatically. Explicit unique names read better in the Markdown, so this draft makes clashes an error instead.
@@ -242,7 +247,7 @@ Rows are grouped by status. Each status becomes a response (`$ref` to the shared
 
 ### 4.8 Sample Data
 
-Each of the three subsections holds one fenced `json` code block, or `None.`
+Each of the three subsections holds one fenced `json` code block, or `None.` Code blocks in other languages (for example an `http` block showing the request line) are illustrations: they are kept for readers and not read by the tool.
 
 - **Request Example**: required when Body is not `None.`; `None.` otherwise.
 - **Success Response Example**: required when the first success response has a schema.
@@ -283,7 +288,7 @@ Every example must be valid JSON (CS400) and must match its schema: required fie
 #### ErrorDetail
 ```
 
-Both are required, each with a field table as in 4.6. They become `components/schemas`.
+Both are required, each with a field table as in 4.6. They become `components/schemas`. An API may define them in `2-shared/schemas.md` instead and leave `errors.md` out.
 
 ### 5.3 `2-shared/enums.md`
 
@@ -349,6 +354,7 @@ Errors stop `generate`. Warnings do not, unless `--strict`.
 | CS203 | error | Required must be `Y` or `N` |
 | CS204 | error | Name does not follow the naming style |
 | CS205 | error | Duplicate name in one table |
+| CS206 | warning | Enum value is not SCREAMING_SNAKE_CASE. A warning, because existing systems often fix their values |
 | CS210 | error | Unknown or malformed constraint token |
 | CS211 | error | Constraint does not apply to this type |
 | CS220 | error | Unknown type |
@@ -379,7 +385,7 @@ Errors stop `generate`. Warnings do not, unless `--strict`.
 | CS410 | error | Sample does not match its schema |
 | CS420 | error | Validation error sample uses a code not in the Validation Errors table |
 
-comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. Implemented so far: CS100–CS104, CS110–CS113, CS120, CS200–CS205, CS210, CS211, CS220, CS230–CS232, CS300 and CS400. Next: the cross-file checks (CS320–CS391) and the sample checks (CS401–CS420).
+comment: codes are grouped by hundreds: 1xx structure, 2xx tables and types, 3xx references across files, 4xx samples. Implemented so far: CS100–CS104, CS110–CS113, CS120, CS200–CS206, CS210, CS211, CS220, CS230–CS232, CS300 and CS400. Next: the cross-file checks (CS320–CS391) and the sample checks (CS401–CS420).
 
 ## 8. Decisions in this draft, for review
 

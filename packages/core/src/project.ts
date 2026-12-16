@@ -128,7 +128,19 @@ function analyseProject(files: readonly SourceFile[], options: ValidateOptions):
   };
   // `endpoints` is already limited to the scope; generate passes none, so it reads the whole API.
   const endpointDiagnostics: Diagnostic[] = [];
-  model.endpoints = endpoints.map((f): Endpoint => readEndpoint(f.path, f.text, endpointDiagnostics));
+  model.endpoints = endpoints.map((f): Endpoint => readEndpoint(f.path, f.text, endpointDiagnostics, conventions));
+
+  // errors.md may be left out when schemas.md defines both error schemas.
+  if (!byPath.has(shared("errors.md"))) {
+    const names = new Set(model.schemas.map((s) => s.name));
+    const index = diagnostics.findIndex((d) => d.code === "CS100" && d.file === shared("errors.md"));
+    if (names.has("ErrorResponse") && names.has("ErrorDetail")) {
+      if (index >= 0) diagnostics.splice(index, 1);
+    } else if (index >= 0) {
+      const d = diagnostics[index];
+      if (d) d.message = `Required file "${shared("errors.md")}" is missing. Add it with the ErrorResponse and ErrorDetail schemas, or define both in ${shared("schemas.md")}.`;
+    }
+  }
   checkReferences(model, endpointDiagnostics);
   diagnostics.push(...endpointDiagnostics);
 
